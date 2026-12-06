@@ -1,0 +1,126 @@
+# LeadFlow — Lead Management
+
+LeadFlow is a JustConnect product by Impactvibes Pvt Ltd. It is a multi-business lead management app (MongoDB, Express, React, Node.js). Each business gets its own
+team, leads, customers, product catalog and quotations. ImpactVibes uses it with the **JustConnect**
+catalog: agents pick plans from product cards (WhatsApp, Cloud Telephony, SMS, RCS, AI Voice Bots,
+OBD and more) and the quote, with GST, is worked out for them.
+
+## Roles
+
+| Role | Sees and does |
+| --- | --- |
+| **Super Admin** | Every business. Creates businesses, sets each one's plan, limits, features and access rules, branding, the GST lookup provider and the defaults for new businesses. Can open any business and work inside it. |
+| **Business Admin** | Everything in their business: team, settings, lead stages, catalog and prices, reports, every lead and customer. |
+| **Admin** | Works every lead and customer, assigns leads, adds Agents. |
+| **Agent** | Creates and works their own leads and customers. The Business Admin can let Agents see all leads, edit prices or export. |
+
+## What is in it
+
+- **Leads** in two kinds: *JustConnect* (built from catalog plans) and *Others* (any requirement with an estimated value). List or board view, filters, search, CSV export.
+- **Stages**: Identified → Product demo → Quotation → Approval pending → Approval received → Order closed. Order closed is the "won" stage. Lost is separate and needs a reason. Business Admins can rename, recolour, reorder and add stages.
+- **Customers** with full business, GST, contact and address details. Typing a GSTIN checks it and fills the business name, PAN, GST status and address (see GST auto-fill). Whatever an agent saves, the Business Admin sees.
+- **Follow-ups**: overdue, today and upcoming lists, with call/WhatsApp buttons and "log and plan next".
+- **Quotations**: a printable A4 quotation for every lead (Print → Save as PDF), using the business's address, terms and bank details.
+- **Catalog editor**: every product card, plan, price, rate line, one-time cost and add-on can be edited, duplicated, hidden or reordered. "Load the JustConnect catalog" restores the standard cards.
+- **Reports**: stage funnel, monthly leads and won value, team performance, products, lead sources and lost reasons for any period.
+- **Light and dark mode**: the sun/moon button on the sign-in page and in the top bar. Each browser remembers its own choice. Quotations always print on white.
+
+Old quotes keep the prices they were made with, even if the catalog changes later.
+
+## Run it on your computer
+
+1. Install everything from this folder:
+
+   ```powershell
+   npm.cmd install
+   ```
+
+2. Copy `server/.env.example` to `server/.env` and fill it in (see the table below and the MongoDB steps).
+3. Check the database connection, then start the app:
+
+   ```powershell
+   npm.cmd run db:check
+   npm.cmd run dev
+   ```
+
+The screens open at **http://localhost:5185** and the API runs at http://localhost:5051/api/v1.
+
+### `server/.env`
+
+| Setting | What to put |
+| --- | --- |
+| `MONGO_URI` | Your MongoDB Atlas connection string, with `/flowdesk` before the `?` (see below). |
+| `JWT_SECRET` | A long random string. Changing it signs everyone out. |
+| `SETUP_KEY` | A one-time key, used only to create the first Super Admin. |
+| `CLIENT_URL` | Where the screens run: `http://localhost:5185`, plus your live address, separated by commas. |
+| `PORT` | API port, `5051` by default. |
+| `SECRETS_KEY` | Optional. Encrypts the GST provider key in the database; defaults to `JWT_SECRET`, so without it a new `JWT_SECRET` means entering the provider key again. |
+
+If the screens are served from somewhere other than the default, set `VITE_API_URL` (for example `https://api.yourdomain.com/api/v1`) when building the client.
+
+## Connect a real MongoDB (Atlas)
+
+1. Sign in at [cloud.mongodb.com](https://cloud.mongodb.com) and create a cluster in the **Mumbai (ap-south-1)** region. M0 is free for trying; use M10 or higher for real use (backups, more storage).
+2. **Security → Database Access → Add new database user.** Pick a username and a strong password, with "Read and write to any database".
+3. **Security → Network Access → Add IP address.** Add your computer's IP and your server's IP. `0.0.0.0/0` (anywhere) is only for quick testing.
+4. **Database → Connect → Drivers.** Copy the string. It looks like
+   `mongodb+srv://USER:PASSWORD@cluster0.abcde.mongodb.net/?retryWrites=true&w=majority`
+5. Put it in `server/.env` as `MONGO_URI`, with the database name added before the `?`:
+
+   ```
+   MONGO_URI=mongodb+srv://USER:PASSWORD@cluster0.abcde.mongodb.net/flowdesk?retryWrites=true&w=majority
+   ```
+
+   If the password contains `@ : / ? # %`, write them as `%40 %3A %2F %3F %23 %25`.
+6. Run `npm.cmd run db:check`. It says which database it reached, or what is wrong. Then restart the server.
+7. A new database is empty, so continue with **First sign-in** below. To copy an existing local database instead, install the MongoDB Database Tools and run:
+
+   ```powershell
+   mongodump --uri "mongodb://127.0.0.1:27017/flowdesk"
+   mongorestore --uri "mongodb+srv://USER:PASSWORD@cluster0.abcde.mongodb.net" dump
+   ```
+
+The Super Admin's **Platform settings → System & database** page shows which database the app is using. The overview warns while it is still a local one.
+
+## First sign-in
+
+1. Open the app. On an empty database the sign-in screen offers **Create the Super Admin**; enter your details and the `SETUP_KEY` from `server/.env`. This works only once.
+2. As Super Admin, go to **Businesses → New business**, name it ImpactVibes, choose **JustConnect catalog** as the starting point, and create its Business Admin (a password is generated for you to share).
+3. The Business Admin signs in, checks **Settings** (business profile, GSTIN, quotation terms, bank details) and adds Admins and Agents under **Team**.
+
+Forgot a password? Under **Team → edit**, a Business Admin can set a new one for anyone in the business, and an Admin for Agents. The Super Admin can do the same from **Businesses → Manage → Team**. For the Super Admin's own password (or anyone's), run this in this folder. It asks for the new password and changes it in the database that `MONGO_URI` points to:
+
+```powershell
+npm.cmd run reset-password -- you@example.com
+```
+
+## GST auto-fill
+
+Without a provider, the app still checks every GSTIN (check digit, state code, PAN) and fills details from customers already saved. To fill name and address for new GSTINs, the Super Admin connects a GST data provider under **Platform settings → GST lookup**:
+
+- **Cashfree GSTIN verification**: enter the client ID and secret from the Cashfree dashboard.
+- **Other provider (URL)**: any service that answers in the GST portal's format (`lgnm`, `tradeNam`, `pradr`, …). Put `{gstin}` in the URL where the number goes and `{key}` where the API key goes.
+
+Use **Test** to see the provider's reply before saving. Keys are stored encrypted, and replies are kept for 30 days (changeable) so repeat lookups cost nothing. Business users never see which provider is used.
+
+## API
+
+All routes are under `/api/v1`. Every call except sign-in needs `Authorization: Bearer <token>`; the Super Admin picks a business with the `X-Business-Id` header.
+
+| Area | Routes |
+| --- | --- |
+| Sign-in | `POST /auth/login`, `GET /auth/setup-status`, `POST /auth/bootstrap`, `GET·PATCH /auth/me`, `POST /auth/password` |
+| Platform (Super Admin) | `GET·PATCH /platform`, `POST /platform/gst-test`, `GET·POST /businesses`, `GET·PATCH /businesses/:id` |
+| Business | `GET·PATCH /settings`, `GET·POST /users`, `PATCH /users/:id` |
+| Catalog | `GET /catalog`, `POST /catalog/products`, `PUT·PATCH·DELETE /catalog/products/:id`, `POST /catalog/reorder`, `POST /catalog/template` |
+| Customers | `GET·POST /customers`, `GET·PATCH·DELETE /customers/:id`, `GET /gst/:gstin` |
+| Leads | `GET·POST /leads`, `GET /leads/export`, `GET·PATCH·DELETE /leads/:id`, `POST /leads/:id/activities` |
+| Dashboards | `GET /dashboard`, `GET /dashboard/reports`, `GET /dashboard/platform` |
+
+## Folders
+
+```
+client/   React screens (Vite). src/pages = screens, src/components = shared parts, src/styles = CSS
+server/   Express API. src/routes = endpoints, src/models = MongoDB models,
+          src/data/justconnectCatalog.js = the standard JustConnect cards and prices
+```
