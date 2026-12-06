@@ -3,17 +3,24 @@ import { httpError } from '../lib/http.js';
 import { decryptSecret } from '../lib/secrets.js';
 import GstRecord from '../models/GstRecord.js';
 
-// Business names and addresses for a GSTIN come from a paid GST data provider, chosen by the Super
-// Admin in Platform → GST lookup: Cashfree, or any provider with a URL that answers in the GST
-// network's format (lgnm, tradeNam, pradr…).
+// Business names and addresses for a GSTIN come from a GST data provider, chosen by the Super Admin in
+// Platform → GST lookup: GSTINCheck (API key only), Cashfree (needs the server's IP on its allow-list),
+// or any provider with a URL that answers in the GST network's format (lgnm, tradeNam, pradr…).
+const GSTINCHECK_URL = 'https://sheet.gstincheck.co.in/check';
 
 export function providerReady(gst = {}) {
+  if (gst.provider === 'gstincheck') return Boolean(decryptSecret(gst.apiKey));
   if (gst.provider === 'cashfree') return Boolean(gst.clientId && decryptSecret(gst.clientSecret));
   if (gst.provider === 'custom') return Boolean(gst.url && (!gst.url.includes('{key}') || decryptSecret(gst.apiKey)));
   return false;
 }
 
 function requestFor(gstin, gst) {
+  if (gst.provider === 'gstincheck') {
+    // GET https://sheet.gstincheck.co.in/check/<API key>/<GSTIN>
+    const key = encodeURIComponent(decryptSecret(gst.apiKey));
+    return { url: `${GSTINCHECK_URL}/${key}/${encodeURIComponent(gstin)}`, init: { method: 'GET', headers: { Accept: 'application/json' } } };
+  }
   if (gst.provider === 'cashfree') {
     const base = gst.environment === 'sandbox' ? 'https://sandbox.cashfree.com' : 'https://api.cashfree.com';
     return {
@@ -56,7 +63,11 @@ export async function fetchTaxpayer(gstin, gst) {
     throw httpError(502, `The GST service refused the request (${String(reason).slice(0, 160)}).`, { raw: reply });
   }
   const data = reply ? normalizeTaxpayer(reply) : null;
-  if (!data || !(data.legalName || data.tradeName)) throw httpError(404, 'No GST record was found for this number.', { raw: reply });
+  if (!data || !(data.legalName || data.tradeName)) {
+    // Some providers answer 200 with their own reason ("Invalid API key", "credits finished"): pass it on.
+    const said = typeof reply?.message === 'string' ? reply.message.trim().slice(0, 140) : '';
+    throw httpError(404, said ? `No GST details came back: ${said}` : 'No GST record was found for this number.', { raw: reply });
+  }
   return { data, raw: reply };
 }
 

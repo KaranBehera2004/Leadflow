@@ -29,7 +29,7 @@ const platformSchema = new mongoose.Schema({
     leadLimit: { type: Number, min: 1, default: 10000 },
   },
   gst: {
-    provider: { type: String, enum: ['none', 'cashfree', 'custom'], default: 'none' },
+    provider: { type: String, enum: ['none', 'gstincheck', 'cashfree', 'custom'], default: 'none' },
     environment: { type: String, enum: ['production', 'sandbox'], default: 'production' },
     clientId: { type: String, trim: true, default: '' },
     clientSecret: { type: String, default: '' }, // encrypted, see lib/secrets.js

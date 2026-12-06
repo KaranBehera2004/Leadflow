@@ -151,11 +151,30 @@ function GstLookup({ platform, onSaved }) {
         </Notice>
         <Field label="Provider">
           <Segmented value={form.provider} onChange={(provider) => set({ provider })}
-            options={[{ value: 'none', label: 'Off' }, { value: 'cashfree', label: 'Cashfree GSTIN verification' }, { value: 'custom', label: 'Other provider (URL)' }]} />
+            options={[{ value: 'none', label: 'Off' }, { value: 'gstincheck', label: 'GSTINCheck' }, { value: 'cashfree', label: 'Cashfree' }, { value: 'custom', label: 'Other provider (URL)' }]} />
         </Field>
+
+        {form.provider === 'gstincheck' && (
+          <div className="form-grid two">
+            <Notice tone="info" className="span-2">
+              Needs only an API key, so it works from any server. Enter your email at{' '}
+              <a href="https://gstincheck.co.in" target="_blank" rel="noreferrer">gstincheck.co.in</a> to get a free key with 20 lookups, then buy credits there when you need more.
+            </Notice>
+            <Input label="API key" type="password" className="span-2" value={form.apiKey} autoComplete="new-password" onChange={(event) => set({ apiKey: event.target.value })}
+              placeholder={gst.hasApiKey ? `Saved (${gst.apiKeyMask}) — type to replace` : 'Paste the API key'}
+              hint="Stored encrypted. It is never shown again or sent to the browser." />
+            <Input label="Cache replies for" type="number" suffix="days" value={form.cacheDays} onChange={(event) => set({ cacheDays: event.target.value })}
+              hint="Saves credits: a GSTIN looked up again within this time is not charged again." />
+            {gst.hasApiKey && <div className="span-2"><button type="button" className="link-btn danger" onClick={() => save({ clearApiKey: true })}>Remove the saved key</button></div>}
+          </div>
+        )}
 
         {form.provider === 'cashfree' && (
           <div className="form-grid two">
+            <Notice tone="warning" className="span-2">
+              Cashfree answers only calls from server IP addresses you add in its Secure ID dashboard (Developers → Two-Factor Authentication → IP Whitelist), in Sandbox too.
+              A server without a fixed IP address cannot use it; choose GSTINCheck instead.
+            </Notice>
             <Select label="Environment" value={form.environment} options={[{ value: 'production', label: 'Production' }, { value: 'sandbox', label: 'Sandbox (test data)' }]} onChange={(event) => set({ environment: event.target.value })} />
             <Input label="Client ID" value={form.clientId} onChange={(event) => set({ clientId: event.target.value })} autoComplete="off" />
             <Input label="Client secret" type="password" className="span-2" value={form.clientSecret} autoComplete="new-password" onChange={(event) => set({ clientSecret: event.target.value })}
