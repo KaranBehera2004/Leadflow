@@ -1,0 +1,19 @@
+{
+  "name": "flowdesk-lead-management",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Multi-tenant lead management SaaS built with the MERN stack",
+  "workspaces": ["client", "server"],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace client\" \"npm run dev --workspace server\"",
+    "dev:client": "npm run dev --workspace client",
+    "dev:server": "npm run dev --workspace server",
+    "db:check": "npm run db:check --workspace server",
+    "reset-password": "npm run reset-password --workspace server --",
+    "build": "npm run build --workspace client",
+    "start": "npm run start --workspace server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

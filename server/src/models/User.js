@@ -1,0 +1,29 @@
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+import { ROLES } from '../config/defaults.js';
+
+export { ROLES };
+
+const userSchema = new mongoose.Schema({
+  firstName: { type: String, required: true, trim: true, maxlength: 60 },
+  lastName: { type: String, trim: true, maxlength: 60, default: '' },
+  email: { type: String, required: true, unique: true, trim: true, lowercase: true },
+  phone: { type: String, trim: true, maxlength: 20, default: '' },
+  password: { type: String, required: true, select: false },
+  role: { type: String, enum: ROLES, required: true, default: 'agent' },
+  business: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', default: null },
+  isActive: { type: Boolean, default: true },
+  lastLoginAt: Date,
+}, { timestamps: true });
+
+userSchema.index({ business: 1, role: 1 });
+userSchema.virtual('name').get(function getName() { return [this.firstName, this.lastName].filter(Boolean).join(' '); });
+userSchema.set('toJSON', { virtuals: true, versionKey: false, transform: (_, ret) => { delete ret.password; return ret; } });
+userSchema.pre('save', async function hashPassword(next) {
+  if (!this.isModified('password')) return next();
+  this.password = await bcrypt.hash(this.password, 12);
+  return next();
+});
+userSchema.methods.comparePassword = function comparePassword(candidate) { return bcrypt.compare(candidate, this.password); };
+
+export default mongoose.model('User', userSchema);

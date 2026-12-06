@@ -1,0 +1,238 @@
+import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, BadgeCheck, Building2, CircleCheck, Info, Loader2, UserRound } from 'lucide-react';
+import { api } from '../lib/api';
+import { dateLong } from '../lib/format';
+import { INDIAN_STATES, cleanGstin, inspectGstin } from '../lib/gstin';
+import { Button, Input, Segmented, Select, TextArea, cx } from './ui';
+
+export const emptyCustomer = () => ({
+  companyName: '', contactName: '', designation: '', phone: '', altPhone: '', whatsapp: '', email: '', website: '', industry: '',
+  gstin: '', legalName: '', tradeName: '', pan: '', constitution: '', gstStatus: '', gstRegisteredOn: '', taxpayerType: '',
+  natureOfBusiness: [], gstSource: '',
+  address: { line1: '', line2: '', city: '', district: '', state: '', pincode: '', country: 'India' },
+  type: 'prospect', source: '', notes: '', owner: '',
+});
+
+export function customerToForm(customer) {
+  const base = emptyCustomer();
+  if (!customer) return base;
+  const form = { ...base };
+  for (const key of Object.keys(base)) if (customer[key] !== undefined && customer[key] !== null && key !== 'address') form[key] = customer[key];
+  form.address = { ...base.address, ...(customer.address || {}) };
+  form.owner = customer.owner?._id || customer.owner || '';
+  form.gstin = customer.gstin || '';
+  return form;
+}
+
+export function customerPayload(form, { includeOwner = false } = {}) {
+  const { owner, ...rest } = form;
+  return { ...rest, gstin: cleanGstin(form.gstin), ...(includeOwner ? { owner: owner || null } : {}) };
+}
+
+const digits = (value) => String(value || '').replace(/\D/g, '');
+
+// Checks the browser can make before saving; the server checks again.
+export function customerProblems(form) {
+  if (!form.contactName.trim()) return 'Enter the contact person\'s name.';
+  if (digits(form.phone).length < 7 || digits(form.phone).length > 15) return 'Enter a valid mobile number.';
+  if (form.gstin && !inspectGstin(form.gstin).valid) return `GST number: ${inspectGstin(form.gstin).message}`;
+  if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) return 'Enter a valid email address, or leave it empty.';
+  return '';
+}
+
+function GstinBlock({ value, onChange, onUseExisting }) {
+  const latest = useRef(value);
+  latest.current = value;
+  const [lookup, setLookup] = useState({ status: 'idle' });
+  const lookedUp = useRef(cleanGstin(value.gstin));
+  const gstin = cleanGstin(value.gstin);
+  const check = gstin ? inspectGstin(gstin) : null;
+
+  useEffect(() => {
+    if (!check?.valid) {
+      if (!gstin) lookedUp.current = '';
+      setLookup({ status: 'idle' });
+      return undefined;
+    }
+    if (lookedUp.current === gstin) return undefined;
+    lookedUp.current = gstin;
+    let cancelled = false;
+    setLookup({ status: 'loading' });
+    api.gst(gstin).then((result) => {
+      if (cancelled) return;
+      setLookup({ status: 'done', result });
+      const current = latest.current;
+      const fill = (now, next) => (String(now || '').trim() ? now : next || now);
+      const patch = { pan: fill(current.pan, result.pan), address: { ...current.address, state: fill(current.address.state, result.state) } };
+      if (result.found && result.data) {
+        const data = result.data;
+        Object.assign(patch, {
+          legalName: data.legalName || current.legalName,
+          tradeName: data.tradeName || current.tradeName,
+          constitution: data.constitution || current.constitution,
+          gstStatus: data.status || current.gstStatus,
+          gstRegisteredOn: data.registeredOn || current.gstRegisteredOn,
+          taxpayerType: data.taxpayerType || current.taxpayerType,
+          natureOfBusiness: data.natureOfBusiness?.length ? data.natureOfBusiness : current.natureOfBusiness,
+          companyName: fill(current.companyName, data.tradeName || data.legalName || data.companyName),
+          gstSource: result.source === 'provider' ? 'provider' : 'customer',
+        });
+        const address = data.address || {};
+        patch.address = Object.fromEntries(Object.entries({ ...current.address, ...patch.address }).map(([key, now]) => [key, key === 'country' ? now : fill(now, address[key])]));
+      } else {
+        patch.constitution = fill(current.constitution, result.holderType);
+        patch.gstSource = 'manual';
+      }
+      onChange({ ...current, ...patch, address: { ...current.address, ...patch.address } });
+    }).catch((error) => { if (!cancelled) setLookup({ status: 'error', message: error.message }); });
+    return () => { cancelled = true; };
+  }, [gstin, check?.valid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const result = lookup.result;
+  let status = null;
+  if (gstin && !check.valid) {
+    status = gstin.length < 15
+      ? <p className="gst-status muted">{gstin.length} of 15 characters</p>
+      : <p className="gst-status bad"><AlertTriangle size={15} />{check.message}</p>;
+  } else if (lookup.status === 'loading') {
+    status = <p className="gst-status"><Loader2 size={15} className="spin" />Checking GST records…</p>;
+  } else if (lookup.status === 'error') {
+    status = <p className="gst-status bad"><AlertTriangle size={15} />{lookup.message}</p>;
+  } else if (result?.source === 'provider') {
+    status = (
+      <div className="gst-found good">
+        <BadgeCheck size={18} />
+        <div>
+          <strong>{result.data.legalName || result.data.tradeName}</strong>
+          <span>{[result.data.status && `GST ${result.data.status.toLowerCase()}`, result.data.registeredOn && `registered ${dateLong(result.data.registeredOn)}`, result.state].filter(Boolean).join(' · ')}</span>
+          <small>Business name, GST details and address were filled in from GST records{result.cached ? ' (saved copy)' : ''}. Check them below.</small>
+        </div>
+      </div>
+    );
+  } else if (result?.source === 'customer') {
+    const existing = result.existingCustomer;
+    status = existing?.visible ? (
+      <div className="gst-found info">
+        <Info size={18} />
+        <div>
+          <strong>Already a customer: {existing.name}</strong>
+          <small>Their GST details were filled in. To avoid a duplicate, use the saved customer.</small>
+        </div>
+        {onUseExisting && <Button size="sm" variant="secondary" onClick={() => onUseExisting(existing._id)}>Use this customer</Button>}
+      </div>
+    ) : (
+      <div className="gst-found warn">
+        <AlertTriangle size={18} />
+        <div>
+          <strong>{existing?.name} is already saved{existing?.owner ? ` by ${existing.owner}` : ''}</strong>
+          <small>Each GSTIN can be saved once. Ask an Admin to assign that customer to you.</small>
+        </div>
+      </div>
+    );
+  } else if (result?.valid) {
+    status = (
+      <div className="gst-found neutral">
+        <CircleCheck size={18} />
+        <div>
+          <strong>Valid GSTIN · {result.state}</strong>
+          <span>PAN {result.pan}{result.holderType ? ` · ${result.holderType}` : ''}</span>
+          <small>{result.providerError || 'Automatic name and address lookup is not switched on, so type them below.'}</small>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="gst-block">
+      <Input
+        label="GST number (GSTIN)"
+        value={value.gstin}
+        maxLength={18}
+        placeholder="e.g. 29ABCDE1234F1Z5"
+        inputClassName="mono upper"
+        onChange={(event) => onChange({ ...value, gstin: event.target.value.toUpperCase() })}
+        hint={!gstin ? 'Optional. Enter it to fill the business name, PAN, state and address automatically.' : undefined}
+      />
+      {status}
+    </div>
+  );
+}
+
+export function CustomerForm({ value, onChange, members = [], canAssign = false, sources = [], onUseExisting, showMore = true }) {
+  const set = (patch) => onChange({ ...value, ...patch });
+  const setAddress = (patch) => onChange({ ...value, address: { ...value.address, ...patch } });
+  const [whatsappSame, setWhatsappSame] = useState(!value.whatsapp || value.whatsapp === value.phone);
+  const states = INDIAN_STATES.includes(value.address.state) || !value.address.state ? INDIAN_STATES : [value.address.state, ...INDIAN_STATES];
+
+  useEffect(() => {
+    if (whatsappSame && value.whatsapp !== value.phone) onChange({ ...value, whatsapp: value.phone });
+  }, [whatsappSame, value.phone]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="customer-form">
+      <section className="form-section">
+        <h3><Building2 size={16} />Business</h3>
+        <GstinBlock value={value} onChange={onChange} onUseExisting={onUseExisting} />
+        <div className="form-grid two">
+          <Input label="Company / business name" value={value.companyName} onChange={(event) => set({ companyName: event.target.value })} placeholder="As the customer calls it" />
+          <Input label="Industry" value={value.industry} onChange={(event) => set({ industry: event.target.value })} placeholder="e.g. Real estate, Education" />
+          <Input label="Legal name" value={value.legalName} onChange={(event) => set({ legalName: event.target.value })} />
+          <Input label="Trade name" value={value.tradeName} onChange={(event) => set({ tradeName: event.target.value })} />
+          <Input label="Business type" value={value.constitution} onChange={(event) => set({ constitution: event.target.value })} placeholder="e.g. Private Limited Company" />
+          <Input label="PAN" value={value.pan} maxLength={10} inputClassName="mono upper" onChange={(event) => set({ pan: event.target.value.toUpperCase() })} />
+          <Input label="Website" value={value.website} onChange={(event) => set({ website: event.target.value })} placeholder="www.example.com" />
+          {value.gstStatus && <Input label="GST status" value={`${value.gstStatus}${value.gstRegisteredOn ? ` · since ${dateLong(value.gstRegisteredOn)}` : ''}`} readOnly />}
+        </div>
+      </section>
+
+      <section className="form-section">
+        <h3><UserRound size={16} />Contact person</h3>
+        <div className="form-grid two">
+          <Input label="Full name" required value={value.contactName} onChange={(event) => set({ contactName: event.target.value })} autoComplete="off" />
+          <Input label="Designation" value={value.designation} onChange={(event) => set({ designation: event.target.value })} placeholder="e.g. Owner, Marketing head" />
+          <Input label="Mobile" required value={value.phone} inputMode="tel" onChange={(event) => set({ phone: event.target.value })} placeholder="+91 98765 43210" />
+          <Input label="Alternate phone" value={value.altPhone} inputMode="tel" onChange={(event) => set({ altPhone: event.target.value })} />
+          <div className="field">
+            <div className="field-label-row">
+              <span className="field-label">WhatsApp number</span>
+              <label className="inline-check"><input type="checkbox" checked={whatsappSame} onChange={(event) => setWhatsappSame(event.target.checked)} />Same as mobile</label>
+            </div>
+            <div className="input-wrap"><input className="input" value={value.whatsapp} inputMode="tel" disabled={whatsappSame} onChange={(event) => set({ whatsapp: event.target.value })} aria-label="WhatsApp number" /></div>
+          </div>
+          <Input label="Email" type="email" value={value.email} onChange={(event) => set({ email: event.target.value })} placeholder="name@company.com" />
+        </div>
+      </section>
+
+      <section className="form-section">
+        <h3>Address</h3>
+        <div className="form-grid two">
+          <Input label="Address line 1" className="span-2" value={value.address.line1} onChange={(event) => setAddress({ line1: event.target.value })} placeholder="Building, floor, street" />
+          <Input label="Address line 2" className="span-2" value={value.address.line2} onChange={(event) => setAddress({ line2: event.target.value })} placeholder="Area, landmark" />
+          <Input label="City" value={value.address.city} onChange={(event) => setAddress({ city: event.target.value })} />
+          <Input label="District" value={value.address.district} onChange={(event) => setAddress({ district: event.target.value })} />
+          <Select label="State" value={value.address.state} placeholder="Choose a state" options={states} onChange={(event) => setAddress({ state: event.target.value })} />
+          <Input label="PIN code" value={value.address.pincode} inputMode="numeric" maxLength={6} onChange={(event) => setAddress({ pincode: event.target.value.replace(/\D/g, '') })} />
+        </div>
+      </section>
+
+      {showMore && (
+        <section className="form-section">
+          <h3>More</h3>
+          <div className="form-grid two">
+            <div className="field">
+              <span className="field-label">Type</span>
+              <Segmented value={value.type} onChange={(type) => set({ type })} options={[{ value: 'prospect', label: 'Prospect' }, { value: 'customer', label: 'Customer' }]} />
+            </div>
+            {sources.length > 0 && <Select label="Source" value={value.source} placeholder="Not set" options={sources} onChange={(event) => set({ source: event.target.value })} />}
+            {canAssign && (
+              <Select label="Owner" value={value.owner} placeholder="Me" className={cx(!sources.length && 'span-2')}
+                options={members.filter((member) => member.isActive !== false).map((member) => ({ value: member._id, label: `${member.firstName} ${member.lastName || ''}`.trim() }))}
+                onChange={(event) => set({ owner: event.target.value })} />
+            )}
+            <TextArea label="Notes" className="span-2" rows={2} value={value.notes} onChange={(event) => set({ notes: event.target.value })} placeholder="Anything the team should know" />
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

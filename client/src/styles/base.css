@@ -1,0 +1,338 @@
+/* Design tokens, reset and small utilities. */
+
+:root {
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Plus Jakarta Sans', var(--font);
+  --mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, monospace;
+
+  /* The platform accent. lib/meta.js applyAccent replaces these four at runtime; the
+     theme blocks below work out the text, border and tint colours from them. */
+  --accent: #f97316;
+  --accent-deep: #c2410c; /* solid buttons with white text */
+  --accent-tint: #fff3eb; /* soft background in the light theme */
+  --accent-ring: rgba(249, 115, 22, 0.28);
+
+  --navy: #0b1630;
+  --navy-2: #111f3d;
+  --navy-3: #1a2a4d;
+  --navy-text: #c3cde0;
+  --navy-muted: #7d8aa6;
+  --navy-line: rgba(255, 255, 255, 0.08);
+
+  --radius-xs: 4px;
+  --radius-sm: 7px;
+  --radius: 10px;
+  --radius-lg: 14px;
+
+  --sidebar-w: 256px;
+  --topbar-h: 60px;
+  --page-pad: 28px;
+}
+
+/* Light theme. The quotation paper keeps these colours in the dark theme too, so a
+   quote looks and prints the same whichever theme the person uses. */
+:root,
+.quote-doc {
+  color-scheme: light;
+
+  --ink: #0f172a;
+  --text: #1e293b;
+  --muted: #64748b;
+  --faint: #94a3b8;
+  --line: #e4e8ef;
+  --line-strong: #d3d9e3;
+  --canvas: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --hover: #f1f4f8;
+  --ink-contrast: #ffffff; /* text on an --ink fill */
+
+  --accent-strong: var(--accent-deep); /* accent text and borders */
+  --accent-soft: var(--accent-tint);
+
+  --good: #15803d;
+  --good-strong: #166534;
+  --good-soft: #effcf3;
+  --good-line: #bbe8cb;
+  --warn: #b45309;
+  --warn-soft: #fff8eb;
+  --warn-line: #f8dca0;
+  --bad: #dc2626;
+  --bad-strong: #b91c1c;
+  --bad-soft: #fef3f2;
+  --bad-line: #f9cdc9;
+  --info: #1d4ed8;
+  --info-soft: #eff5ff;
+  --info-line: #c7dafc;
+
+  /* Solid status fills behind white text: the same in both themes. */
+  --good-fill: #15803d;
+  --good-fill-hover: #166534;
+  --bad-fill: #dc2626;
+  --bad-fill-hover: #b91c1c;
+
+  /* Single-series chart colour (validated blue; never the brand accent). */
+  --series-1: #257de0;
+  --series-track: #eef2f7;
+
+  /* Fixed component colours. */
+  --sunken: #eceff4; /* board columns */
+  --track: #e9edf3; /* segmented control */
+  --track-on: #ffffff;
+  --rail: #eef1f6; /* stage rail on a lead */
+  --rail-hover: #e1e6ee;
+  --switch-off: #cbd3df;
+  --placeholder: #9aa6b8;
+  --row-hover: #fafbfd;
+  --line-hover: #c3cad6;
+  --chosen-hover: #e2f7e9;
+  --tip-bg: var(--navy); /* toasts and chart tooltips */
+  --desk: #e9ecf1; /* behind the quotation paper */
+  --indigo: #3b5bdb; /* customer and "Others" lead icons */
+  --indigo-soft: #eef2fb;
+  --wa: #15803d; /* WhatsApp links and buttons */
+  --wa-soft: #ecfdf3;
+  --info-ink: #1e3a8a; /* notice text */
+  --warn-ink: #7c2d12;
+  --bad-ink: #7f1d1d;
+  --good-ink: #14532d;
+
+  --overlay: rgba(11, 22, 48, 0.48);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 3px 10px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 2px 4px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.07);
+  --shadow-lg: 0 18px 48px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+/* Dark theme: the sun/moon button sets data-theme on <html> (lib/theme.js), and
+   index.html applies the saved choice before the first paint. The navy sidebar is
+   the same in both themes. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --ink: #eef2f8;
+  --text: #cfd8e6;
+  --muted: #95a3ba;
+  --faint: #6e7d96;
+  --line: #24314a;
+  --line-strong: #31405e;
+  --canvas: #0a101d;
+  --surface: #121b2d;
+  --surface-2: #162135;
+  --hover: #1c2840;
+  --ink-contrast: #0a101d;
+
+  --accent-strong: color-mix(in srgb, var(--accent) 70%, #fff);
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, var(--surface));
+
+  --good: #4ade80;
+  --good-strong: #86efac;
+  --good-soft: color-mix(in srgb, #22c55e 13%, var(--surface));
+  --good-line: color-mix(in srgb, #22c55e 34%, var(--surface));
+  --warn: #fbbf24;
+  --warn-soft: color-mix(in srgb, #f59e0b 13%, var(--surface));
+  --warn-line: color-mix(in srgb, #f59e0b 34%, var(--surface));
+  --bad: #f87171;
+  --bad-strong: #fca5a5;
+  --bad-soft: color-mix(in srgb, #ef4444 14%, var(--surface));
+  --bad-line: color-mix(in srgb, #ef4444 36%, var(--surface));
+  --info: #6ea8fe;
+  --info-soft: color-mix(in srgb, #3b82f6 15%, var(--surface));
+  --info-line: color-mix(in srgb, #3b82f6 36%, var(--surface));
+
+  --good-fill: #16a34a;
+  --good-fill-hover: #15803d;
+  --bad-fill: #dc2626;
+  --bad-fill-hover: #b91c1c;
+
+  --series-1: #3d8fee;
+  --series-track: #1c2840;
+
+  --sunken: #0d1526;
+  --track: #0c1322;
+  --track-on: #24324e;
+  --rail: #1a253b;
+  --rail-hover: #223050;
+  --switch-off: #34425f;
+  --placeholder: #6e7d96;
+  --row-hover: #162135;
+  --line-hover: #43547a;
+  --chosen-hover: color-mix(in srgb, #22c55e 20%, var(--surface));
+  --tip-bg: #1f2b45;
+  --desk: #070c17;
+  --indigo: #9fb3ff;
+  --indigo-soft: color-mix(in srgb, #4f6ef7 18%, var(--surface));
+  --wa: #4ade80;
+  --wa-soft: color-mix(in srgb, #22c55e 14%, var(--surface));
+  --info-ink: #cfe0ff;
+  --warn-ink: #fde6b8;
+  --bad-ink: #fecaca;
+  --good-ink: #c6f6d5;
+
+  --overlay: rgba(2, 6, 14, 0.66);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 3px 10px rgba(0, 0, 0, 0.18);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.55), 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--canvas);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+h1, h2, h3, h4 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+img,
+svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--hover);
+  color: var(--ink);
+  word-break: break-word;
+}
+
+pre {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+dl,
+dd {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+/* Utilities */
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.strong { font-weight: 600; color: var(--ink); }
+.mono { font-family: var(--mono); font-size: 0.92em; letter-spacing: 0.01em; }
+.upper { text-transform: uppercase; }
+.cap { text-transform: capitalize; }
+.nowrap { white-space: nowrap; }
+.prewrap { white-space: pre-wrap; word-break: break-word; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.grow { flex: 1; min-width: 0; }
+.ml-1 { margin-left: 6px; }
+.span-2 { grid-column: span 2; }
+.row-gap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row-gap.end { justify-content: flex-end; }
+.nowrap-row { flex-wrap: nowrap; }
+.stack { display: grid; gap: 16px; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slide-in {
+  from { transform: translateX(28px); opacity: 0.4; }
+  to { transform: none; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

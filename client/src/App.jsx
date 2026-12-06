@@ -1,0 +1,231 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Ban, Lock, LogOut, RefreshCw, SearchX } from 'lucide-react';
+import { api, getBusinessId, hasToken, onSessionExpired, setBusinessId, setToken } from './lib/api';
+import { AppContext, ConfirmProvider, ToastProvider, useToast } from './lib/context';
+import { applyAccent } from './lib/meta';
+import { navigate, useRoute } from './lib/router';
+import { NoWorkspace, Sidebar, Topbar, catalogNavLabel } from './components/Shell';
+import { Button, EmptyState, Spinner } from './components/ui';
+import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
+import Leads from './pages/Leads';
+import FollowUps from './pages/FollowUps';
+import Customers from './pages/Customers';
+import CatalogPage from './pages/CatalogPage';
+import Team from './pages/Team';
+import Reports from './pages/Reports';
+import Settings from './pages/Settings';
+import Quotation from './pages/Quotation';
+import LeadComposer from './pages/LeadComposer';
+import PlatformOverview from './pages/admin/PlatformOverview';
+import Businesses from './pages/admin/Businesses';
+import PlatformSettings from './pages/admin/PlatformSettings';
+
+const DEFAULT_PLATFORM = { appName: 'LeadFlow', accent: 'ember' };
+const readCached = (key, fallback) => {
+  try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
+};
+
+export default function App() {
+  return (
+    <ToastProvider>
+      <ConfirmProvider>
+        <Root />
+      </ConfirmProvider>
+    </ToastProvider>
+  );
+}
+
+function Blocked({ icon, title, text, action }) {
+  return <div className="blocked"><EmptyState icon={icon} title={title} text={text} action={action} /></div>;
+}
+
+function Root() {
+  const toast = useToast();
+  const route = useRoute();
+  const [user, setUserState] = useState(() => (hasToken() ? readCached('flowdesk_user', null) : null));
+  const [platform, setPlatformState] = useState(() => readCached('flowdesk_platform', DEFAULT_PLATFORM));
+  const [businesses, setBusinesses] = useState([]);
+  const [workspace, setWorkspace] = useState(null);
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState(null);
+  const [booting, setBooting] = useState(Boolean(user));
+  const [navOpen, setNavOpen] = useState(false);
+  const [composer, setComposer] = useState(null);
+  const [dataVersion, setDataVersion] = useState(0);
+
+  const setUser = useCallback((next) => {
+    setUserState(next);
+    if (next) localStorage.setItem('flowdesk_user', JSON.stringify(next));
+    else localStorage.removeItem('flowdesk_user');
+  }, []);
+  const setPlatform = useCallback((next) => {
+    setPlatformState(next);
+    localStorage.setItem('flowdesk_platform', JSON.stringify(next));
+  }, []);
+
+  useEffect(() => { applyAccent(platform.accent); }, [platform.accent]);
+
+  const signOut = useCallback((message) => {
+    setToken('');
+    setBusinessId('');
+    setUser(null);
+    setWorkspace(null);
+    setBusinesses([]);
+    setComposer(null);
+    navigate('/', { replace: true });
+    if (typeof message === 'string' && message) toast(message, 'info');
+  }, [setUser, toast]);
+
+  useEffect(() => onSessionExpired((message) => signOut(message || 'Your session ended. Please sign in again.')), [signOut]);
+
+  const loadWorkspace = useCallback(async () => {
+    setWorkspaceLoading(true);
+    setWorkspaceError(null);
+    try {
+      setWorkspace(await api.settings.get());
+    } catch (error) {
+      setWorkspace(null);
+      setWorkspaceError(error);
+    } finally {
+      setWorkspaceLoading(false);
+    }
+  }, []);
+
+  const refreshBusinesses = useCallback(async () => {
+    const result = await api.businesses.list();
+    setBusinesses(result.businesses);
+    return result.businesses;
+  }, []);
+
+  // On sign-in or reload: who this is, the branding, and the business to work in.
+  useEffect(() => {
+    if (!user) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const me = await api.me();
+        if (cancelled) return;
+        setUser(me.user);
+        setPlatform(me.platform);
+        if (me.user.role === 'super_admin') {
+          const list = await refreshBusinesses();
+          if (getBusinessId() && list.some((business) => business._id === getBusinessId())) await loadWorkspace();
+          else setBusinessId('');
+        } else {
+          setBusinessId('');
+          await loadWorkspace();
+        }
+      } catch (error) {
+        if (!cancelled && error.status !== 401) setWorkspaceError(error);
+      } finally {
+        if (!cancelled) setBooting(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?._id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (user && !route.page) navigate(user.role === 'super_admin' && !getBusinessId() ? '/admin' : '/dashboard', { replace: true });
+  }, [user, route.page]);
+
+  const selectWorkspace = useCallback(async (id) => {
+    setBusinessId(id);
+    setComposer(null);
+    await loadWorkspace();
+    setDataVersion((version) => version + 1);
+    if (!window.location.hash.startsWith('#/') || window.location.hash.startsWith('#/admin')) navigate('/dashboard');
+  }, [loadWorkspace]);
+
+  const onSignedIn = (result) => {
+    setToken(result.token);
+    setBooting(true);
+    setUser(result.user);
+    navigate(result.user.role === 'super_admin' ? '/admin' : '/dashboard', { replace: true });
+  };
+
+  const business = workspace?.business || null;
+  const permissions = workspace?.permissions || null;
+
+  const value = useMemo(() => ({
+    user,
+    setUser,
+    platform,
+    setPlatform,
+    businesses,
+    refreshBusinesses,
+    business,
+    permissions,
+    refreshWorkspace: loadWorkspace,
+    selectWorkspace,
+    openComposer: (options = {}) => setComposer(options),
+    dataVersion,
+    bumpData: () => setDataVersion((version) => version + 1),
+    signOut,
+    stageOf: (key) => business?.pipelineStages.find((stage) => stage.key === key) || { key, name: key || '—', color: '#94a3b8' },
+    route,
+  }), [user, setUser, platform, setPlatform, businesses, refreshBusinesses, business, permissions, loadWorkspace, selectWorkspace, dataVersion, signOut, route]);
+
+  const titles = {
+    dashboard: 'Dashboard', leads: 'Leads', followups: 'Follow-ups', customers: 'Customers', catalog: catalogNavLabel(business),
+    team: 'Team', reports: 'Reports', settings: 'Settings',
+    admin: route.id === 'businesses' ? 'Businesses' : route.id === 'settings' ? 'Platform settings' : 'Platform overview',
+  };
+  const title = titles[route.page] || '';
+  useEffect(() => { document.title = title ? `${title} · ${platform.appName}` : platform.appName; }, [title, platform.appName]);
+
+  if (!user) return <Login onSignedIn={onSignedIn} />;
+  if (booting) return <div className="boot"><Spinner label="Opening your workspace…" /></div>;
+  if (route.page === 'quote') {
+    return (
+      <AppContext.Provider value={value}>
+        {business ? <Quotation id={route.id} /> : <Blocked icon={SearchX} title="Open the business first" text="Choose the business this quotation belongs to, then try again." />}
+      </AppContext.Provider>
+    );
+  }
+
+  const isSuper = user.role === 'super_admin';
+  const page = () => {
+    if (route.page === 'admin') {
+      if (!isSuper) return <Blocked icon={Lock} title="Super Admin only" text="This part of the app is for the platform owner." />;
+      if (route.id === 'businesses') return <Businesses />;
+      if (route.id === 'settings') return <PlatformSettings />;
+      return <PlatformOverview />;
+    }
+    if (!business) {
+      if (workspaceLoading) return <Spinner label="Loading the workspace…" />;
+      if (isSuper) return <NoWorkspace />;
+      return (
+        <Blocked icon={Ban} title="Your workspace is not available" text={workspaceError?.message || 'Please try again in a moment.'}
+          action={<div className="row-gap"><Button variant="secondary" icon={RefreshCw} onClick={loadWorkspace}>Try again</Button><Button variant="ghost" icon={LogOut} onClick={() => signOut()}>Sign out</Button></div>} />
+      );
+    }
+    const off = (feature) => !isSuper && !business.features?.[feature];
+    const featureOff = <Blocked icon={Lock} title="Switched off for your business" text="Ask your Super Admin to turn this feature on." />;
+    const notAllowed = <Blocked icon={Lock} title="Not available for your role" text="Ask your Business Admin if you need access." />;
+    switch (route.page) {
+      case 'dashboard': return <Dashboard />;
+      case 'leads': return <Leads />;
+      case 'followups': return off('followUps') ? featureOff : <FollowUps />;
+      case 'customers': return off('customers') ? featureOff : <Customers />;
+      case 'catalog': return off('catalog') ? featureOff : <CatalogPage />;
+      case 'team': return permissions?.canManageTeam ? <Team /> : notAllowed;
+      case 'reports': return off('reports') ? featureOff : <Reports />;
+      case 'settings': return permissions?.canManageSettings ? <Settings /> : notAllowed;
+      default: return <Blocked icon={SearchX} title="Page not found" text="That address does not exist." action={<Button onClick={() => navigate('/dashboard')}>Go to the dashboard</Button>} />;
+    }
+  };
+
+  return (
+    <AppContext.Provider value={value}>
+      <div className="app">
+        <Sidebar open={navOpen} onClose={() => setNavOpen(false)} path={route.path} />
+        <div className="main">
+          <Topbar onMenu={() => setNavOpen(true)} title={title} />
+          <main className="page" key={business?._id || 'platform'}>{page()}</main>
+        </div>
+        {composer && business && <LeadComposer {...composer} onClose={() => setComposer(null)} />}
+      </div>
+    </AppContext.Provider>
+  );
+}
