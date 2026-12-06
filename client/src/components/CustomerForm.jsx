@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, BadgeCheck, Building2, CircleCheck, Info, Loader2, UserRound } from 'lucide-react';
 import { api } from '../lib/api';
+import { useApp } from '../lib/context';
 import { dateLong } from '../lib/format';
 import { INDIAN_STATES, cleanGstin, inspectGstin } from '../lib/gstin';
 import { Button, Input, Segmented, Select, TextArea, cx } from './ui';
@@ -41,6 +42,7 @@ export function customerProblems(form) {
 }
 
 function GstinBlock({ value, onChange, onUseExisting }) {
+  const { user } = useApp() || {};
   const latest = useRef(value);
   latest.current = value;
   const [lookup, setLookup] = useState({ status: 'idle' });
@@ -136,7 +138,12 @@ function GstinBlock({ value, onChange, onUseExisting }) {
         <div>
           <strong>Valid GSTIN · {result.state}</strong>
           <span>PAN {result.pan}{result.holderType ? ` · ${result.holderType}` : ''}</span>
-          <small>{result.providerError || 'Automatic name and address lookup is not switched on, so type them below.'}</small>
+          <small>
+            {result.providerError || (user?.role === 'super_admin' && !result.providerReady
+              // Opens in a new tab so the customer being typed here is not lost.
+              ? <>To fill in the business name and address from this number, <a href="#/admin/settings?tab=gst" target="_blank" rel="noreferrer">connect GST lookup</a> in Platform settings.</>
+              : 'Automatic name and address lookup is not switched on, so type them below.')}
+          </small>
         </div>
       </div>
     );

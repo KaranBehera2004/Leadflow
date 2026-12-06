@@ -84,7 +84,7 @@ router.patch('/', wrap(async (req, res) => {
   }
   if (gst) {
     if (gst.provider !== undefined) {
-      if (!['none', 'cashfree', 'custom'].includes(gst.provider)) throw badRequest('Unknown GST provider.');
+      if (!['none', 'gstincheck', 'cashfree', 'custom'].includes(gst.provider)) throw badRequest('Unknown GST provider.');
       platform.gst.provider = gst.provider;
     }
     if (gst.environment !== undefined) platform.gst.environment = gst.environment === 'sandbox' ? 'sandbox' : 'production';
