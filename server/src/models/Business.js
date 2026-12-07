@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
 import {
-  DEFAULT_CATALOG_SETTINGS, DEFAULT_FEATURES, DEFAULT_LOST_REASONS, DEFAULT_RULES, DEFAULT_SOURCES, DEFAULT_STAGES,
-  FEATURE_KEYS, RULE_KEYS, SUBSCRIPTION_STATUSES, clone,
+  DEFAULT_CATALOG_SETTINGS, DEFAULT_FEATURES, DEFAULT_LOST_REASONS, DEFAULT_QUOTATION_SETTINGS, DEFAULT_RULES, DEFAULT_SOURCES, DEFAULT_STAGES,
+  FEATURE_KEYS, LOGO_SIZES, QUOTATION_APPROVAL, QUOTATION_COLUMNS, QUOTATION_DENSITIES, QUOTATION_PAPERS, QUOTATION_TEMPLATES, RULE_KEYS,
+  SUBSCRIPTION_STATUSES, clone,
 } from '../config/defaults.js';
 
 const stageSchema = new mongoose.Schema({
@@ -23,6 +24,50 @@ export const addressSchema = new mongoose.Schema({
 }, { _id: false });
 
 const booleans = (keys, defaults) => Object.fromEntries(keys.map((key) => [key, { type: Boolean, default: defaults[key] }]));
+
+// How the quotation PDF looks and who approves quotations (Business Admin → Quotation design).
+// Images (logo, signature, stamp) are in BusinessAsset; `assets` holds when each was uploaded (0: none).
+const Q = DEFAULT_QUOTATION_SETTINGS;
+const text = (max, fallback) => ({ type: String, trim: true, maxlength: max, default: fallback });
+const flag = (fallback) => ({ type: Boolean, default: fallback });
+const quotationSettingsSchema = new mongoose.Schema({
+  template: { type: String, enum: QUOTATION_TEMPLATES, default: Q.template },
+  accent: text(7, Q.accent),
+  paper: { type: String, enum: QUOTATION_PAPERS, default: Q.paper },
+  density: { type: String, enum: QUOTATION_DENSITIES, default: Q.density },
+  title: text(40, Q.title),
+  numberPrefix: text(12, Q.numberPrefix),
+  logoSize: { type: String, enum: LOGO_SIZES, default: Q.logoSize },
+  showBusinessName: flag(Q.showBusinessName),
+  showAddress: flag(Q.showAddress),
+  showContact: flag(Q.showContact),
+  showGstin: flag(Q.showGstin),
+  customerHeading: text(40, Q.customerHeading),
+  showAttention: flag(Q.showAttention),
+  showCustomerGstin: flag(Q.showCustomerGstin),
+  showSubject: flag(Q.showSubject),
+  intro: text(2000, Q.intro),
+  columns: booleans(QUOTATION_COLUMNS, Q.columns),
+  hsnCode: text(20, Q.hsnCode),
+  showItemDetails: flag(Q.showItemDetails),
+  splitGst: flag(Q.splitGst),
+  showAmountInWords: flag(Q.showAmountInWords),
+  showTerms: flag(Q.showTerms),
+  showBank: flag(Q.showBank),
+  closing: text(300, Q.closing),
+  signatoryName: text(80, Q.signatoryName),
+  signatoryTitle: text(80, Q.signatoryTitle),
+  showSignature: flag(Q.showSignature),
+  footerNote: text(200, Q.footerNote),
+  showPageNumbers: flag(Q.showPageNumbers),
+  approval: { type: String, enum: QUOTATION_APPROVAL, default: Q.approval },
+  moveStages: flag(Q.moveStages),
+  assets: {
+    logo: { type: Number, default: 0 },
+    signature: { type: Number, default: 0 },
+    stamp: { type: Number, default: 0 },
+  },
+}, { _id: false });
 
 const businessSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 120 },
@@ -51,11 +96,13 @@ const businessSchema = new mongoose.Schema({
     quoteTerms: { type: String, trim: true, maxlength: 4000, default: '' },
     bankDetails: { type: String, trim: true, maxlength: 2000, default: '' },
   },
+  quotationSettings: { type: quotationSettingsSchema, default: () => ({}) },
   pipelineStages: { type: [stageSchema], default: () => clone(DEFAULT_STAGES) },
   sources: { type: [String], default: () => [...DEFAULT_SOURCES] },
   lostReasons: { type: [String], default: () => [...DEFAULT_LOST_REASONS] },
   counters: {
     lead: { type: Number, default: 0 },
+    quotation: { type: Number, default: 0 },
   },
 }, { timestamps: true });
 

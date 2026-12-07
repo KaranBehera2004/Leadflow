@@ -9,7 +9,12 @@ import { createCustomer, resolveOwner } from '../lib/customers.js';
 import {
   badRequest, dateOrNull, dayRange, escapeRegex, forbidden, isId, notFound, num, str, wrap,
 } from '../lib/http.js';
-import { computeQuote, lineText, round2, rupees } from '../lib/quote.js';
+import { populateLead } from '../lib/leadView.js';
+import { numberText } from '../lib/quotation.js';
+import { quotationSettingsOf } from '../lib/business.js';
+import {
+  DISCOUNT_KINDS, computeQuote, lineText, lineValue, priceNegotiated, rateNegotiated, round2, rupees,
+} from '../lib/quote.js';
 import Business from '../models/Business.js';
 import Customer from '../models/Customer.js';
 import Lead from '../models/Lead.js';
@@ -30,23 +35,76 @@ const wonStage = (business) => business.pipelineStages.find((stage) => stage.isW
 const firstOpenStage = (business) => sortedStages(business).find((stage) => !stage.isWon) || sortedStages(business)[0];
 const lastOpenStage = (business) => sortedStages(business).filter((stage) => !stage.isWon).at(-1) || firstOpenStage(business);
 
-async function populateLead(lead) {
-  await lead.populate([
-    { path: 'customer' },
-    { path: 'assignedTo', select: `${PEOPLE} email phone` },
-    { path: 'createdBy', select: PEOPLE },
-    { path: 'activities.actor', select: PEOPLE },
-  ]);
-  return lead;
+// A line's negotiated discount (a % up to 100, or rupees). Only whoever may change prices can give
+// or change one; for anyone else a line keeps the discount it had (none on a new line).
+function lineDiscountFrom(raw, base, mayPrice) {
+  const kept = { discount: Number(base?.discount) || 0, discountKind: DISCOUNT_KINDS.includes(base?.discountKind) ? base.discountKind : 'percent' };
+  if (!mayPrice || (raw?.discount === undefined && raw?.discountKind === undefined)) return kept;
+  const discountKind = DISCOUNT_KINDS.includes(raw.discountKind) ? raw.discountKind : kept.discountKind;
+  const discount = raw.discount === undefined ? kept.discount : round2(num(raw.discount, { max: discountKind === 'percent' ? 100 : 1e12 }) ?? 0);
+  return { discount, discountKind };
 }
 
+// The extra discount on the whole quote ({ kind, value, label }), or null for none.
+function quoteDiscountFrom(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const kind = DISCOUNT_KINDS.includes(raw.kind) ? raw.kind : 'percent';
+  const value = round2(num(raw.value, { max: kind === 'percent' ? 100 : 1e12 }) ?? 0);
+  return value > 0 ? { kind, value, label: str(raw.label, 60) } : null;
+}
+
+// A plan's rates with the values agreed for this customer (`incoming`, by position). Empty puts the
+// card's value back. Only whoever may change prices can negotiate; anyone else keeps the rates as they are.
+function negotiatedRates(rates, incoming, mayPrice) {
+  if (!mayPrice || !Array.isArray(incoming)) return rates;
+  return rates.map((rate, index) => {
+    const raw = incoming[index];
+    if (raw?.value === undefined || raw?.value === null) return rate;
+    const typed = str(raw.value, 120);
+    if (!typed) return { ...rate, value: rate.listValue };
+    if (rate.type === 'price') {
+      const amount = Number(typed.replace(/[₹,\s]/g, ''));
+      if (!Number.isFinite(amount) || amount < 0) throw badRequest(`${rate.label || 'A rate'}: enter an amount, such as 0.85.`);
+      return { ...rate, value: String(amount) };
+    }
+    return { ...rate, value: typed };
+  });
+}
+
+// The wording of a line's details with its rates as they are now (they sit from `ratesAt`).
+const withRates = (item, rates) => [
+  ...item.details.slice(0, item.ratesAt),
+  ...rates.map(lineText),
+  ...item.details.slice(item.ratesAt + (item.rates?.length || 0)),
+];
+
+// "Negotiated prices · WhatsApp (WABA) — Monthly: price ₹4,500 (card ₹5,000); Marketing message ₹0.85 / message
+// (card ₹1 / message)", so the Business Admin sees in the lead's history what an Agent agreed.
+function negotiationText(items) {
+  const parts = [];
+  for (const item of items) {
+    const changes = [];
+    if (priceNegotiated(item)) changes.push(`price ${rupees(item.price)} (card ${rupees(item.listPrice)})`);
+    for (const rate of item.rates || []) {
+      if (rateNegotiated(rate)) changes.push(`${rate.label} ${lineValue(rate)} (card ${lineValue({ ...rate, value: rate.listValue })})`);
+    }
+    if (changes.length) parts.push(`${item.productName ? `${item.productName} — ` : ''}${item.name}: ${changes.join('; ')}`);
+  }
+  return parts.length ? `Negotiated prices · ${parts.join(' · ')}`.slice(0, 2000) : '';
+}
+
+// " (₹500 discount given)" after a quote's total in the lead's history.
+const discountNote = (quote) => (quote.discount > 0 ? ` (${rupees(quote.discount)} discount given)` : '');
+
 // Quote lines. New catalog lines copy the product and plan as they are now; lines already on the
-// lead keep their copy, and only quantity, price and one-time fee can change on them.
+// lead keep their copy, and only quantity, price, one-time fee and GST can change on them. GST
+// starts as the plan has it; whoever may change prices may also switch it on or off for a line.
 async function buildItems(req, incoming, existing = []) {
   if (incoming === undefined || incoming === null) return [];
   if (!Array.isArray(incoming)) throw badRequest('The quote lines are not in the right shape.');
   if (incoming.length > 50) throw badRequest('A quote can have at most 50 lines.');
   const mayPrice = canEditPrices(req);
+  const gstOf = (raw, fallback) => (mayPrice && typeof raw?.gst === 'boolean' ? raw.gst : Boolean(fallback));
   const productIds = [...new Set(incoming.map((line) => line?.product).filter(isId).map(String))];
   const products = new Map((await Product.find({ _id: { $in: productIds }, business: req.business._id })).map((product) => [String(product._id), product]));
   const previous = new Map(existing.map((line) => [String(line._id), line]));
@@ -62,14 +120,18 @@ async function buildItems(req, incoming, existing = []) {
       const custom = base.kind === 'custom' && mayPrice ? {
         name: str(raw.name, 120) || base.name,
         unit: raw.unit !== undefined ? str(raw.unit, 40) : base.unit,
-        gst: raw.gst !== undefined ? Boolean(raw.gst) : base.gst,
       } : {};
+      const rates = base.rates?.length ? negotiatedRates(base.rates, raw.rates, mayPrice) : base.rates || [];
       out.push({
         ...base,
         ...custom,
+        rates,
+        details: rates === base.rates ? base.details : withRates(base, rates),
         qty: qty ?? base.qty,
         price: mayPrice || base.listPrice === null ? (num(raw.price) ?? base.price) : base.price,
+        ...lineDiscountFrom(raw, base, mayPrice),
         setupFee: mayPrice ? (num(raw.setupFee) ?? base.setupFee) : base.setupFee,
+        gst: gstOf(raw, base.gst),
         note,
       });
       continue;
@@ -78,7 +140,7 @@ async function buildItems(req, incoming, existing = []) {
       if (!mayPrice) throw forbidden('You can add catalog items only. Ask an Admin to add a custom line.');
       const name = str(raw.name, 120);
       if (!name) throw badRequest('Each custom line needs a name.');
-      out.push({ kind: 'custom', name, unit: str(raw.unit, 40), listPrice: null, price: num(raw.price) ?? 0, qty: qty ?? 1, gst: Boolean(raw.gst), setupFee: num(raw.setupFee) ?? 0, details: [], note });
+      out.push({ kind: 'custom', name, unit: str(raw.unit, 40), listPrice: null, price: num(raw.price) ?? 0, qty: qty ?? 1, ...lineDiscountFrom(raw, null, mayPrice), gst: Boolean(raw.gst), setupFee: num(raw.setupFee) ?? 0, details: [], note });
       continue;
     }
     const product = products.get(String(raw?.product));
@@ -90,7 +152,7 @@ async function buildItems(req, incoming, existing = []) {
       out.push({
         kind: 'addon', product: product._id, planRef: String(addOn._id), productName: product.name, name: addOn.name, caption: 'Add-on',
         unit: addOn.unit, listPrice, price: listPrice === null || mayPrice ? (num(raw.price) ?? listPrice ?? 0) : listPrice,
-        qty: qty ?? 1, gst: addOn.gst, setupFee: 0, details: addOn.items, note,
+        qty: qty ?? 1, ...lineDiscountFrom(raw, null, mayPrice), gst: gstOf(raw, addOn.gst), setupFee: 0, details: addOn.items, note,
       });
       continue;
     }
@@ -98,12 +160,17 @@ async function buildItems(req, incoming, existing = []) {
     if (!plan) throw badRequest(`A plan of ${product.name} is no longer available. Please pick it again.`);
     const listPrice = plan.price ?? null;
     const listSetup = plan.setupFee ?? 0;
+    const cardRates = plan.lines.map((line) => ({ label: line.label, value: line.value, unit: line.unit, type: line.type, listValue: line.value }));
+    const rates = negotiatedRates(cardRates, raw.rates, mayPrice);
+    const productDetails = product.details.map(lineText);
     out.push({
       kind: 'plan', product: product._id, planRef: String(plan._id), productName: product.name, name: plan.name, caption: plan.caption,
       unit: plan.unit, listPrice, price: listPrice === null || mayPrice ? (num(raw.price) ?? listPrice ?? 0) : listPrice,
-      qty: qty ?? plan.qty ?? 1, qtyLabel: plan.qtyLabel, gst: plan.gst,
+      qty: qty ?? plan.qty ?? 1, qtyLabel: plan.qtyLabel, ...lineDiscountFrom(raw, null, mayPrice), gst: gstOf(raw, plan.gst),
       setupFee: mayPrice ? (num(raw.setupFee) ?? listSetup) : listSetup, setupLabel: listSetup ? plan.setupLabel : '',
-      details: [...product.details.map(lineText), ...plan.lines.map(lineText), ...(product.note ? [product.note] : [])],
+      details: [...productDetails, ...rates.map(lineText), ...(product.note ? [product.note] : [])],
+      rates,
+      ratesAt: productDetails.length,
       note,
     });
   }
@@ -177,7 +244,8 @@ router.get('/', wrap(async (req, res) => {
   const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 500);
   const page = Math.max(Number(req.query.page) || 1, 1);
   const [leads, total, summary, byType] = await Promise.all([
-    Lead.find(filter).select('-activities').populate('customer', CUSTOMER_BRIEF).populate('assignedTo', PEOPLE)
+    // The list leaves out the activity and the quotation's history and approved copies (the lead itself has them).
+    Lead.find(filter).select('-activities -quotation.history -quotation.versions.content').populate('customer', CUSTOMER_BRIEF).populate('assignedTo', PEOPLE)
       .populate('createdBy', PEOPLE).sort(SORTS[req.query.sort] || SORTS.updated).skip((page - 1) * limit).limit(limit),
     Lead.countDocuments(filter),
     Lead.aggregate([{ $match: filter }, { $group: { _id: null, value: { $sum: '$value' } } }]),
@@ -251,7 +319,8 @@ router.post('/', wrap(async (req, res) => {
   }
 
   try {
-    const quote = computeQuote(items, business.catalogSettings?.gstRate);
+    const discount = items.length && canEditPrices(req) ? quoteDiscountFrom(body.discount) : null;
+    const quote = computeQuote(items, business.catalogSettings?.gstRate, discount);
     const { counters } = await Business.findByIdAndUpdate(business._id, { $inc: { 'counters.lead': 1 } }, { new: true, projection: { counters: 1 } });
     const nextFollowUpAt = dateOrNull(body.nextFollowUpAt);
     const lead = new Lead({
@@ -266,8 +335,9 @@ router.post('/', wrap(async (req, res) => {
       priority: PRIORITIES.includes(body.priority) ? body.priority : 'warm',
       source: str(body.source, 60),
       requirement: str(body.requirement, 4000),
-      value: items.length ? round2(quote.subtotal + quote.oneTime) : (num(body.value) ?? 0),
+      value: items.length ? quote.net : (num(body.value) ?? 0),
       items,
+      discount,
       quote,
       expectedCloseDate: dateOrNull(body.expectedCloseDate),
       nextFollowUpAt,
@@ -276,7 +346,9 @@ router.post('/', wrap(async (req, res) => {
       createdBy: req.user._id,
       activities: [{ type: 'system', text: createdCustomer ? 'Lead created with a new customer' : 'Lead created', actor: req.user._id }],
     });
-    if (items.length) lead.activities.push({ type: 'quote', text: `Quote of ${rupees(quote.total)} prepared`, actor: req.user._id, metadata: { total: quote.total } });
+    if (items.length) lead.activities.push({ type: 'quote', text: `Quote of ${rupees(quote.total)} prepared${discountNote(quote)}`, actor: req.user._id, metadata: { total: quote.total } });
+    const negotiated = negotiationText(items);
+    if (negotiated) lead.activities.push({ type: 'quote', text: negotiated, actor: req.user._id });
     if (str(body.note)) lead.activities.push({ type: 'note', text: str(body.note, 2000), actor: req.user._id });
     if (nextFollowUpAt) lead.activities.push({ type: 'followup', text: 'Follow-up scheduled', actor: req.user._id, metadata: { at: nextFollowUpAt, note: lead.followUpNote } });
     await lead.save();
@@ -382,12 +454,28 @@ router.patch('/:id', wrap(async (req, res) => {
     }
   }
 
-  if (body.items !== undefined) {
-    const items = await buildItems(req, body.items, lead.items);
-    lead.items = items;
-    lead.quote = computeQuote(items, business.catalogSettings?.gstRate);
-    if (items.length) lead.value = round2(lead.quote.subtotal + lead.quote.oneTime);
-    log('quote', items.length ? `Quote updated — ${rupees(lead.quote.total)}` : 'Quote cleared', { total: lead.quote.total });
+  // The quote: its lines and the extra discount on the whole of it (which needs a lines' quote).
+  const discountChanged = body.discount !== undefined && canEditPrices(req);
+  if (body.items !== undefined || discountChanged) {
+    const negotiatedBefore = negotiationText(lead.items);
+    if (body.items !== undefined) lead.items = await buildItems(req, body.items, lead.items);
+    const negotiatedNow = negotiationText(lead.items);
+    if (negotiatedNow !== negotiatedBefore) log('quote', negotiatedNow || 'Back to the catalog card prices');
+    if (discountChanged) lead.discount = quoteDiscountFrom(body.discount);
+    if (!lead.items.length) lead.discount = null;
+    lead.quote = computeQuote(lead.items, business.catalogSettings?.gstRate, lead.discount);
+    if (lead.items.length) lead.value = lead.quote.net;
+    log('quote', lead.items.length ? `Quote updated — ${rupees(lead.quote.total)}${discountNote(lead.quote)}` : 'Quote cleared', { total: lead.quote.total });
+    // A quotation waiting for approval, or already approved, has to be approved again with the new quote.
+    const quotation = lead.quotation;
+    if (quotation && ['pending', 'approved'].includes(quotation.status)) {
+      const wasApproved = quotation.status === 'approved';
+      if (wasApproved) quotation.revision += 1;
+      Object.assign(quotation, { status: 'draft', submittedBy: null, submittedAt: null, reviewedBy: null, reviewedAt: null, reviewNote: '' });
+      quotation.history.push({ action: 'reset', by: req.user._id, note: body.items !== undefined ? 'The quote lines changed' : 'The discount changed', revision: quotation.revision });
+      const number = numberText(quotationSettingsOf(business).numberPrefix, quotation.number, quotation.revision);
+      log('quotation', wasApproved ? `Quotation ${number} started: the quote changed after approval` : `Quotation ${number} is back in draft: the quote changed`);
+    }
   }
   if (body.value !== undefined && !lead.items.length) lead.value = num(body.value) ?? 0;
 

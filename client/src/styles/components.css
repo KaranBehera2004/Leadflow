@@ -2297,11 +2297,12 @@ tr.inactive td {
   color: var(--info);
 }
 
+/* Qty, rate, one-time cost and GST in a row, each box its own fixed width; the amount on the right. */
 .ql-fields {
   display: flex;
-  align-items: flex-end;
-  gap: 10px;
-  margin-top: 10px;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 12px;
   padding-left: 14px;
   flex-wrap: wrap;
 }
@@ -2309,7 +2310,84 @@ tr.inactive td {
 .ql-field {
   display: grid;
   gap: 4px;
-  width: 140px;
+  width: 150px;
+  min-width: 0;
+}
+
+.ql-field.ql-qty {
+  width: 112px;
+}
+
+.ql-field.ql-gst {
+  width: auto;
+}
+
+.ql-gst-toggle {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+
+.ql-gst-toggle:hover:not(:disabled) {
+  border-color: var(--info-line);
+}
+
+.ql-gst-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.ql-gst-toggle.on {
+  border-color: var(--info-line);
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.ql-gst-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.ql-gst-knob {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--track);
+  transition: background 0.12s;
+}
+
+.ql-gst-knob::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+  transition: transform 0.12s;
+}
+
+.ql-gst-toggle.on .ql-gst-knob {
+  background: var(--info);
+}
+
+.ql-gst-toggle.on .ql-gst-knob::after {
+  transform: translateX(12px);
 }
 
 .ql-field span {
@@ -2326,6 +2404,8 @@ tr.inactive td {
 }
 
 .ql-field input {
+  width: 100%;
+  min-width: 0;
   height: 32px;
   padding: 0 9px;
   border: 1px solid var(--line-strong);
@@ -2364,6 +2444,327 @@ tr.inactive td {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   line-height: 32px;
+}
+
+.ql-amount small {
+  margin-top: -6px;
+  color: var(--info);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A plan's rates, negotiable for this customer: folded under the line until opened. */
+.ql-rates {
+  margin: 12px 0 0 14px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.ql-rates-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ql-rates-toggle strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ql-rates-toggle:hover strong {
+  color: var(--accent-strong);
+}
+
+.ql-rates-toggle:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.ql-rates-caret {
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.ql-rates.open .ql-rates-caret {
+  transform: rotate(90deg);
+}
+
+.ql-rates-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px 16px;
+  margin-top: 8px;
+}
+
+.ql-rate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+}
+
+.ql-rate-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ql-rate-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.ql-rate-box:focus-within {
+  border-color: var(--accent-strong);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.ql-rate-box i {
+  font-style: normal;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ql-rate-box input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ql-rate-box.locked {
+  background: var(--surface-2);
+}
+
+.ql-rate-box.locked input {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.ql-rate.changed .ql-rate-box {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+}
+
+.ql-rate-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 16px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.ql-rate.changed .ql-rate-card {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.ql-rate-card button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ql-rate-card button:hover {
+  text-decoration: underline;
+}
+
+/* What differs from the catalog card, for the team: the lead's quote and the quotation studio. */
+.negotiated-note {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 6px;
+}
+
+.negotiated-note ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.negotiated-note li span {
+  color: var(--muted);
+}
+
+.negotiated-note li strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.negotiated-note li s {
+  margin-left: 4px;
+  color: var(--muted);
+}
+
+/* Discount: a number with a % / ₹ switch inside the same box. */
+.ql-disc-box {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.ql-disc-box:focus-within {
+  border-color: var(--accent-strong);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.ql-field .ql-disc-box input {
+  flex: 1;
+  height: 30px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ql-field .ql-disc-box input:focus {
+  box-shadow: none;
+}
+
+/* No spinner arrows: they crowd the narrow box. */
+.ql-field .ql-disc-box input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.ql-disc-box input::-webkit-outer-spin-button,
+.ql-disc-box input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.ql-disc-kind {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  flex: none;
+}
+
+.ql-disc-kind button {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ql-disc-kind button:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.ql-disc-kind button.on {
+  background: var(--good-soft);
+  color: var(--good);
+  box-shadow: inset 0 0 0 1px var(--good-line);
+}
+
+.ql-disc-kind button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-ring);
+}
+
+.ql-field.locked .ql-disc-box {
+  background: var(--surface-2);
+}
+
+.ql-field.locked .ql-disc-box input,
+.ql-disc-kind button:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.ql-amount .ql-was {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.ql-was s {
+  text-decoration-thickness: 1px;
+}
+
+.ql-amount .ql-was + small {
+  margin-top: -2px;
+}
+
+/* The discount on the whole quote: a line of its own under the others. */
+.ql-discount-line {
+  border-style: dashed;
+  border-color: var(--good-line);
+}
+
+.ql-disc-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.ql-field.ql-disc-name {
+  width: 240px;
+}
+
+.ql-amount strong.ql-less {
+  color: var(--good);
+}
+
+.qt-amount .ql-was {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .quote-empty {
@@ -2406,6 +2807,29 @@ tr.inactive td {
   font-variant-numeric: tabular-nums;
   color: var(--ink);
   font-weight: 500;
+}
+
+.quote-totals .quote-less dd {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.quote-totals .quote-saving {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.quote-totals .quote-saving dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--good);
+  font-weight: 600;
+}
+
+.quote-totals .quote-saving dd {
+  color: var(--good);
+  font-weight: 600;
 }
 
 .quote-totals .quote-grand {
@@ -2470,6 +2894,12 @@ tr.inactive td {
   flex: 1;
   min-width: 0;
   display: grid;
+}
+
+/* The "+ GST" tag keeps its own size (it is a span too). */
+.qt-item > span.badge {
+  flex: none;
+  display: inline-flex;
 }
 
 .qt-item strong {

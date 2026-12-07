@@ -1,4 +1,4 @@
-const BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5051/api/v1').replace(/\/$/, '');
+const BASE = (import.meta.env.VITE_API_URL || 'https://leadflow-api-z5do.onrender.com/api/v1').replace(/\/$/, '');
 
 let token = localStorage.getItem('flowdesk_token') || '';
 let businessId = localStorage.getItem('flowdesk_business') || '';
@@ -36,15 +36,16 @@ const queryString = (query) => {
   return pairs.length ? `?${new URLSearchParams(pairs)}` : '';
 };
 
-async function request(path, { method = 'GET', body, query, business, raw } = {}) {
+async function request(path, { method = 'GET', body, query, business, raw, file } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (file) headers['Content-Type'] = file.type;
   if (token) headers.Authorization = `Bearer ${token}`;
   const workspace = business || businessId;
   if (workspace) headers['X-Business-Id'] = workspace;
   let response;
   try {
-    response = await fetch(`${BASE}${path}${queryString(query)}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    response = await fetch(`${BASE}${path}${queryString(query)}`, { method, headers, body: file || (body === undefined ? undefined : JSON.stringify(body)) });
   } catch {
     throw new ApiError('Cannot reach the server. Check that the API is running, then try again.', 0);
   }
@@ -64,10 +65,20 @@ const patch = send('PATCH');
 const put = send('PUT');
 const del = (path, options) => request(path, { method: 'DELETE', ...options });
 
+/** The file name a response suggests: the UTF-8 one when given (filename*), else the plain one. */
+function fileNameOf(response, fallbackName) {
+  const header = response.headers.get('Content-Disposition') || '';
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1];
+  if (utf8) {
+    try { return decodeURIComponent(utf8); } catch { /* fall back to the plain name */ }
+  }
+  return /filename="([^"]+)"/.exec(header)?.[1] || fallbackName;
+}
+
 async function download(path, query, fallbackName) {
   const response = await request(path, { query, raw: true });
   const blob = await response.blob();
-  const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1] || fallbackName;
+  const name = fileNameOf(response, fallbackName);
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -76,6 +87,23 @@ async function download(path, query, fallbackName) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** A PDF from the API as a Blob (for the previews), sent `body` with POST, else a GET. */
+async function pdfBlob(path, body) {
+  const response = await request(path, body === undefined ? { raw: true } : { method: 'POST', body, raw: true });
+  return response.blob();
+}
+
+/** An image the business uploaded, as an object URL (or null when there is none). */
+async function imageUrl(path) {
+  try {
+    const response = await request(path, { raw: true });
+    return URL.createObjectURL(await response.blob());
+  } catch (error) {
+    if (error.status === 404) return null;
+    throw error;
+  }
 }
 
 export const api = {
@@ -132,6 +160,23 @@ export const api = {
     log: (id, body) => post(`/leads/${id}/activities`, body),
     remove: (id) => del(`/leads/${id}`),
     exportCsv: (query) => download('/leads/export', { tz: tz(), ...query }, 'leads.csv'),
+  },
+  quotations: {
+    list: (query) => get('/quotations', query),
+    summary: () => get('/quotations/summary'),
+    start: (leadId) => post(`/quotations/lead/${leadId}`),
+    update: (leadId, body) => patch(`/quotations/lead/${leadId}`, body),
+    submit: (leadId, note) => post(`/quotations/lead/${leadId}/submit`, { note }),
+    approve: (leadId, note) => post(`/quotations/lead/${leadId}/approve`, { note }),
+    sendBack: (leadId, note) => post(`/quotations/lead/${leadId}/changes`, { note }),
+    withdraw: (leadId) => post(`/quotations/lead/${leadId}/withdraw`),
+    revise: (leadId) => post(`/quotations/lead/${leadId}/revise`),
+    preview: (leadId, draft) => pdfBlob(`/quotations/lead/${leadId}/preview`, draft || {}),
+    download: (leadId, revision) => download(`/quotations/lead/${leadId}/pdf`, revision === undefined ? undefined : { revision }, 'quotation.pdf'),
+    designPreview: (design, catalog) => pdfBlob('/quotations/design-preview', { design, catalog }),
+    asset: (kind) => imageUrl(`/quotations/assets/${kind}`),
+    uploadAsset: (kind, file) => request(`/quotations/assets/${kind}`, { method: 'PUT', file }),
+    removeAsset: (kind) => del(`/quotations/assets/${kind}`),
   },
   dashboard: () => get('/dashboard', { tz: tz() }),
   reports: (query) => get('/dashboard/reports', { tz: tz(), ...query }),

@@ -1,33 +1,147 @@
-import { Plus, X } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronRight, Plus, RotateCcw, Tag, X } from 'lucide-react';
 import { inr } from '../lib/format';
-import { computeQuote, lineAmount } from '../lib/quote';
+import {
+  computeQuote, discountText, lineAmount, lineDiscount, lineGross, lineValue, priceNegotiated, rateNegotiated, round2,
+} from '../lib/quote';
 import { Badge, Button, IconButton, cx } from './ui';
 
-const numeric = (items) => items.map((item) => ({ ...item, price: Number(item.price) || 0, qty: Number(item.qty) || 0, setupFee: Number(item.setupFee) || 0 }));
+const numeric = (items) => items.map((item) => ({
+  ...item, price: Number(item.price) || 0, qty: Number(item.qty) || 0, setupFee: Number(item.setupFee) || 0, discount: Number(item.discount) || 0,
+}));
 
-export function quoteFor(items, gstRate) {
-  return computeQuote(numeric(items), gstRate);
+// The extra discount on the whole quote as the maths wants it ({ kind, value }), from a draft whose value may be typed text.
+const numericDiscount = (discount) => (discount ? { kind: discount.kind === 'amount' ? 'amount' : 'percent', value: Number(discount.value) || 0 } : null);
+
+export function quoteFor(items, gstRate, discount = null) {
+  return computeQuote(numeric(items), gstRate, numericDiscount(discount));
 }
 
-export function QuoteTotals({ quote }) {
+/** "Discount (10%)", or the name the quotation gives it, such as "Festive offer (10%)". */
+export function discountName(discount) {
+  const name = String(discount?.label || '').trim() || 'Discount';
+  return discount?.kind === 'amount' ? name : `${name} (${round2(discount?.value)}%)`;
+}
+
+export function QuoteTotals({ quote, discount }) {
   return (
     <dl className="quote-totals">
       <div><dt>Subtotal</dt><dd>{inr(quote.subtotal)}</dd></div>
       {quote.oneTime > 0 && <div><dt>One-time charges</dt><dd>{inr(quote.oneTime)}</dd></div>}
+      {quote.extraDiscount > 0 && <div className="quote-less"><dt>{discountName(discount)}</dt><dd>− {inr(quote.extraDiscount)}</dd></div>}
       {quote.tax > 0 && <div><dt>GST {quote.gstRate}% on {inr(quote.taxable)}</dt><dd>{inr(quote.tax)}</dd></div>}
       <div className="quote-grand"><dt>Total</dt><dd>{inr(quote.total)}</dd></div>
+      {quote.discount > 0 && <div className="quote-saving"><dt><Tag size={13} aria-hidden="true" />Discount given</dt><dd>{inr(quote.discount)}</dd></div>}
     </dl>
   );
 }
 
+/** The GST on one line: its amount after its discount, plus its one-time cost, at the rate, when the line has GST. */
+const lineGst = (item, rate) => round2((lineAmount(item) + item.setupFee) * (Number(rate) || 0) / 100);
+
 const describe = (item) => [item.kind === 'addon' ? 'Add-on' : item.kind === 'custom' ? 'Custom item' : item.caption, item.unit && `per ${item.unit}`].filter(Boolean).join(' · ');
 
-// Quote lines with quantity, rate and one-time cost. Rates are locked when the person may not change
-// prices — except "price on request" lines, which always need a number.
-export function QuoteEditor({ items, onChange, gstRate = 18, canEditPrices = true, readOnly = false, onAddProducts, onAddCustom }) {
-  const quote = quoteFor(items, gstRate);
+const onRequest = (item) => item.listPrice === null && !Number(item.price);
+
+// A discount box: the number, and whether it is a percentage or rupees.
+function DiscountField({ label = 'Discount', kind, value, onChange, disabled = false, title }) {
+  const current = kind === 'amount' ? 'amount' : 'percent';
+  return (
+    <div className={cx('ql-field', 'ql-disc', disabled && 'locked')} title={title}>
+      <span>{label}</span>
+      <div className="ql-disc-box">
+        <input type="number" min="0" max={current === 'percent' ? 100 : undefined} step="any" inputMode="decimal" placeholder="0"
+          value={value ?? ''} disabled={disabled} aria-label={`${label} in ${current === 'percent' ? 'percent' : 'rupees'}`}
+          onChange={(event) => onChange({ value: event.target.value })} />
+        <div className="ql-disc-kind" role="radiogroup" aria-label={`${label} as`}>
+          {[['percent', '%', 'Percent'], ['amount', '₹', 'Rupees']].map(([key, sign, name]) => (
+            <button key={key} type="button" role="radio" aria-checked={current === key} aria-label={name} title={name}
+              className={cx(current === key && 'on')} disabled={disabled} onClick={() => onChange({ kind: key })}>{sign}</button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const cardValue = (rate) => lineValue({ ...rate, value: rate.listValue });
+
+/** What was agreed with this customer that differs from the catalog card, for the team (never on the quotation). */
+export function NegotiatedNote({ item }) {
+  const changes = [];
+  if (priceNegotiated(item)) changes.push(['Price', inr(item.price), inr(item.listPrice)]);
+  for (const rate of item.rates || []) if (rateNegotiated(rate)) changes.push([rate.label, lineValue(rate), cardValue(rate)]);
+  if (!changes.length) return null;
+  return (
+    <div className="negotiated-note">
+      <Badge tone="warning">Negotiated</Badge>
+      <ul>
+        {changes.map(([label, now, card]) => <li key={label}><span>{label}</span> <strong>{now}</strong> <s>card {card}</s></li>)}
+      </ul>
+    </div>
+  );
+}
+
+// A plan's included rates (wallet, per-message, per-minute…). Changing one changes it for this
+// customer's quote only; the catalog card stays as it is. Empty puts the card's value back.
+function RatesEditor({ rates, onChange, disabled }) {
+  const negotiated = rates.filter(rateNegotiated).length;
+  const [open, setOpen] = useState(negotiated > 0);
+  const set = (index, value) => onChange(rates.map((rate, position) => (position === index ? { ...rate, value } : rate)));
+  return (
+    <div className={cx('ql-rates', open && 'open')}>
+      <button type="button" className="ql-rates-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <ChevronRight size={15} className="ql-rates-caret" aria-hidden="true" />
+        <strong>Plan rates</strong>
+        <span>{rates.length} on the card{disabled ? '' : ' · change them for this customer'}</span>
+        {negotiated > 0 && <Badge tone="warning">{negotiated} negotiated</Badge>}
+      </button>
+      {open && (
+        <div className="ql-rates-grid">
+          {rates.map((rate, index) => {
+            const changed = rateNegotiated(rate);
+            return (
+              <div key={`${rate.label}-${index}`} className={cx('ql-rate', changed && 'changed')}>
+                <span className="ql-rate-label">{rate.label}</span>
+                <span className={cx('ql-rate-box', disabled && 'locked')}>
+                  {rate.type === 'price' && <i>₹</i>}
+                  <input value={rate.value ?? ''} disabled={disabled} inputMode={rate.type === 'price' ? 'decimal' : 'text'}
+                    placeholder={rate.listValue} aria-label={`${rate.label} for this customer`} onChange={(event) => set(index, event.target.value)} />
+                  {rate.unit && <i>/ {rate.unit}</i>}
+                </span>
+                <span className="ql-rate-card">
+                  {changed ? (
+                    <>
+                      card {cardValue(rate)}
+                      {!disabled && <button type="button" onClick={() => set(index, rate.listValue)} title="Use the card's rate"><RotateCcw size={12} />Card rate</button>}
+                    </>
+                  ) : 'as on the card'}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// "₹5,000 · 10% off" under a discounted line's amount.
+function WasPrice({ item }) {
+  return <small className="ql-was"><s>{inr(lineGross(item))}</s> · {discountText(item.discountKind, item.discount)} off</small>;
+}
+
+// Quote lines with quantity, rate, discount, one-time cost and GST, and an optional extra discount on
+// the whole quote. Rates, discounts and GST are locked when the person may not change prices — except
+// "price on request" lines, which always need a number. GST starts as the catalog plan has it and can
+// be switched on or off for each line. `onDiscountChange` turns on the discount on the whole quote.
+export function QuoteEditor({
+  items, onChange, gstRate = 18, canEditPrices = true, readOnly = false, onAddProducts, onAddCustom, discount = null, onDiscountChange,
+}) {
+  const quote = quoteFor(items, gstRate, discount);
   const update = (index, patch) => onChange(items.map((item, position) => (position === index ? { ...item, ...patch } : item)));
   const remove = (index) => onChange(items.filter((_, position) => position !== index));
+  const setDiscount = (patch) => onDiscountChange({ ...discount, ...patch });
 
   if (readOnly) {
     return (
@@ -36,33 +150,40 @@ export function QuoteEditor({ items, onChange, gstRate = 18, canEditPrices = tru
           <div className="qt-row qt-headrow" role="row">
             <span role="columnheader">Item</span><span role="columnheader">Qty</span><span role="columnheader">Rate</span><span role="columnheader">Amount</span>
           </div>
-          {items.map((item, index) => (
+          {numeric(items).map((item, index) => (
             <div className="qt-row" role="row" key={item._id || item.key || index}>
               <span role="cell" className="qt-item">
                 <i className="ql-swatch" style={{ background: item.color || 'var(--faint)' }} />
                 <span>
                   <strong>{item.productName ? `${item.productName} — ${item.name}` : item.name}</strong>
                   <small>{describe(item)}{item.setupFee > 0 ? ` · ${item.setupLabel || 'One-time'} ${inr(item.setupFee)}` : ''}</small>
+                  <NegotiatedNote item={item} />
                 </span>
                 {item.gst && <Badge>+ GST</Badge>}
               </span>
               <span role="cell" className="num">{Number(item.qty).toLocaleString('en-IN')}{item.qtyLabel ? ` ${item.qtyLabel}` : ''}</span>
-              <span role="cell" className="num">{item.listPrice === null && !Number(item.price) ? <em className="muted">On request</em> : inr(item.price)}</span>
-              <span role="cell" className="num strong">{item.listPrice === null && !Number(item.price) ? '—' : inr(lineAmount(item))}</span>
+              <span role="cell" className="num">{onRequest(item) ? <em className="muted">On request</em> : inr(item.price)}</span>
+              <span role="cell" className="num strong qt-amount">
+                {onRequest(item) ? '—' : inr(lineAmount(item))}
+                {!onRequest(item) && lineDiscount(item) > 0 && <WasPrice item={item} />}
+              </span>
             </div>
           ))}
         </div>
-        <QuoteTotals quote={quote} />
+        <QuoteTotals quote={quote} discount={discount} />
       </div>
     );
   }
 
+  const discountOn = Boolean(discount) && items.length > 0;
   return (
     <div className="quote">
       <div className="quote-lines">
         {items.map((item, index) => {
           const priceLocked = !canEditPrices && item.kind !== 'custom' && item.listPrice !== null && item.listPrice !== undefined;
-          const discounted = item.listPrice !== null && item.listPrice !== undefined && item.price !== '' && Number(item.price) !== Number(item.listPrice);
+          const changedRate = item.listPrice !== null && item.listPrice !== undefined && item.price !== '' && Number(item.price) !== Number(item.listPrice);
+          const [figures] = numeric([item]);
+          const off = lineDiscount(figures);
           return (
             <div className="quote-line" key={item._id || item.key || index}>
               <div className="ql-main">
@@ -75,56 +196,110 @@ export function QuoteEditor({ items, onChange, gstRate = 18, canEditPrices = tru
                   )}
                   <small>{describe(item) || ' '}</small>
                 </div>
-                <div className="ql-tags">
-                  {item.kind === 'custom' ? (
-                    <button type="button" className={cx('gst-chip', item.gst && 'on')} disabled={!canEditPrices} onClick={() => update(index, { gst: !item.gst })} aria-pressed={item.gst}>+ GST</button>
-                  ) : item.gst && <Badge>+ GST</Badge>}
-                </div>
                 <IconButton icon={X} label="Remove line" size="sm" onClick={() => remove(index)} />
               </div>
               <div className="ql-fields">
-                <label className="ql-field">
+                <label className="ql-field ql-qty">
                   <span>Qty{item.qtyLabel ? ` (${item.qtyLabel})` : ''}</span>
                   <input type="number" min="0" step="any" inputMode="decimal" value={item.qty} onChange={(event) => update(index, { qty: event.target.value })} />
                 </label>
                 <label className={cx('ql-field', priceLocked && 'locked')}>
-                  <span>Rate (₹){discounted ? <em> list {inr(item.listPrice)}</em> : ''}</span>
+                  <span>Rate (₹){changedRate ? <em> card {inr(item.listPrice)}</em> : ''}</span>
                   <input type="number" min="0" step="any" inputMode="decimal" value={item.price} disabled={priceLocked}
                     placeholder={item.listPrice === null ? 'On request' : ''} onChange={(event) => update(index, { price: event.target.value })}
                     title={priceLocked ? 'Your Business Admin has locked catalog prices' : undefined} />
                 </label>
+                {(canEditPrices || off > 0) && (
+                  <DiscountField kind={item.discountKind} value={item.discount === 0 ? '' : item.discount} disabled={!canEditPrices}
+                    title={canEditPrices ? undefined : 'Your Business Admin has locked prices and discounts'}
+                    onChange={(patch) => update(index, { ...('value' in patch ? { discount: patch.value } : {}), ...('kind' in patch ? { discountKind: patch.kind } : {}) })} />
+                )}
                 {(Number(item.setupFee) > 0 || item.setupLabel) && (
                   <label className={cx('ql-field', !canEditPrices && 'locked')}>
                     <span>{item.setupLabel || 'One-time'} (₹)</span>
                     <input type="number" min="0" step="any" inputMode="decimal" value={item.setupFee} disabled={!canEditPrices} onChange={(event) => update(index, { setupFee: event.target.value })} />
                   </label>
                 )}
-                <div className="ql-amount"><span>Amount</span><strong>{item.listPrice === null && !Number(item.price) ? <em className="muted">On request</em> : inr(lineAmount({ price: Number(item.price) || 0, qty: Number(item.qty) || 0 }))}</strong></div>
+                <div className="ql-field ql-gst">
+                  <span>GST</span>
+                  <button type="button" role="switch" aria-checked={Boolean(item.gst)} className={cx('ql-gst-toggle', item.gst && 'on')}
+                    disabled={!canEditPrices} onClick={() => update(index, { gst: !item.gst })}
+                    title={canEditPrices ? (item.gst ? `GST ${gstRate}% is added to this line` : 'No GST on this line') : 'Your Business Admin has locked prices and GST'}>
+                    <i className="ql-gst-knob" aria-hidden="true" />{item.gst ? `+ ${gstRate}%` : 'No GST'}
+                  </button>
+                </div>
+                <div className="ql-amount">
+                  <span>Amount</span>
+                  <strong>{onRequest(item) ? <em className="muted">On request</em> : inr(lineAmount(figures))}</strong>
+                  {!onRequest(item) && off > 0 && <WasPrice item={figures} />}
+                  {item.gst && lineGst(figures, gstRate) > 0 && <small>+ {inr(lineGst(figures, gstRate))} GST</small>}
+                </div>
               </div>
+              {item.rates?.length > 0 && <RatesEditor rates={item.rates} disabled={!canEditPrices} onChange={(rates) => update(index, { rates })} />}
             </div>
           );
         })}
         {!items.length && <p className="quote-empty">No items yet.</p>}
+        {discountOn && canEditPrices && onDiscountChange && (
+          <div className="quote-line ql-discount-line">
+            <div className="ql-main">
+              <span className="ql-disc-icon" aria-hidden="true"><Tag size={15} /></span>
+              <div className="ql-name">
+                <strong>Discount on the total</strong>
+                <small>Taken off all the lines and one-time charges, before GST</small>
+              </div>
+              <IconButton icon={X} label="Remove the discount on the total" size="sm" onClick={() => onDiscountChange(null)} />
+            </div>
+            <div className="ql-fields">
+              <label className="ql-field ql-disc-name">
+                <span>Name on the quotation</span>
+                <input value={discount.label || ''} maxLength={60} placeholder="Discount" onChange={(event) => setDiscount({ label: event.target.value })} />
+              </label>
+              <DiscountField kind={discount.kind} value={discount.value} onChange={setDiscount} />
+              <div className="ql-amount">
+                <span>Amount</span>
+                <strong className="ql-less">− {inr(quote.extraDiscount)}</strong>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-      {(onAddProducts || onAddCustom) && (
+      {(onAddProducts || onAddCustom || onDiscountChange) && (
         <div className="quote-add">
           {onAddProducts && <Button variant="secondary" size="sm" icon={Plus} onClick={onAddProducts}>Add from catalog</Button>}
           {onAddCustom && canEditPrices && <Button variant="ghost" size="sm" icon={Plus} onClick={onAddCustom}>Add custom line</Button>}
+          {onDiscountChange && canEditPrices && items.length > 0 && !discount && (
+            <Button variant="ghost" size="sm" icon={Tag} onClick={() => onDiscountChange({ kind: 'percent', value: '', label: '' })}>Add discount on total</Button>
+          )}
         </div>
       )}
-      <QuoteTotals quote={quote} />
+      <QuoteTotals quote={quote} discount={discount} />
     </div>
   );
 }
 
-export const customLine = () => ({ key: `custom:${Date.now()}`, kind: 'custom', name: '', unit: '', listPrice: null, price: '', qty: 1, gst: true, setupFee: 0, setupLabel: '', details: [] });
+export const customLine = () => ({ key: `custom:${Date.now()}`, kind: 'custom', name: '', unit: '', listPrice: null, price: '', qty: 1, discount: '', discountKind: 'percent', gst: true, setupFee: 0, setupLabel: '', details: [] });
+
+const lineDiscountPayload = (item) => ({
+  discount: Number(item.discount) || 0,
+  discountKind: item.discountKind === 'amount' ? 'amount' : 'percent',
+  // A plan's rates as agreed with this customer, by position (the server keeps labels and card values).
+  ...(item.rates?.length ? { rates: item.rates.map((rate) => ({ value: rate.value })) } : {}),
+});
 
 // What the API expects for each line.
 export const itemsPayload = (items) => items.map((item) => (item._id
   ? {
-    _id: item._id, qty: item.qty, price: item.price === '' ? null : item.price, setupFee: item.setupFee, note: item.note,
-    ...(item.kind === 'custom' ? { name: item.name, unit: item.unit, gst: item.gst } : {}),
+    _id: item._id, qty: item.qty, price: item.price === '' ? null : item.price, ...lineDiscountPayload(item), setupFee: item.setupFee, note: item.note, gst: Boolean(item.gst),
+    ...(item.kind === 'custom' ? { name: item.name, unit: item.unit } : {}),
   }
   : item.kind === 'custom'
-    ? { kind: 'custom', name: item.name, unit: item.unit, price: item.price === '' ? 0 : item.price, qty: item.qty, gst: item.gst, setupFee: item.setupFee }
-    : { kind: item.kind, product: item.product, planRef: item.planRef, qty: item.qty, price: item.price === '' ? null : item.price, setupFee: item.setupFee }));
+    ? { kind: 'custom', name: item.name, unit: item.unit, price: item.price === '' ? 0 : item.price, qty: item.qty, ...lineDiscountPayload(item), gst: Boolean(item.gst), setupFee: item.setupFee }
+    : { kind: item.kind, product: item.product, planRef: item.planRef, qty: item.qty, price: item.price === '' ? null : item.price, ...lineDiscountPayload(item), setupFee: item.setupFee, gst: Boolean(item.gst) }));
+
+// The discount on the whole quote for the API (null for none), and a lead's saved one as a draft to edit.
+export const discountPayload = (discount) => (discount && Number(discount.value) > 0
+  ? { kind: discount.kind === 'amount' ? 'amount' : 'percent', value: Number(discount.value), label: String(discount.label || '').trim() }
+  : null);
+
+export const discountDraft = (discount) => (discount && Number(discount.value) > 0 ? { kind: discount.kind, value: discount.value, label: discount.label || '' } : null);

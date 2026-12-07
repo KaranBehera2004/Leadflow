@@ -43,7 +43,7 @@ Old quotes keep the prices they were made with, even if the catalog changes late
    npm.cmd run dev
    ```
 
-The screens open at **http://localhost:5185** and the API runs at http://localhost:5051/api/v1.
+The deployed app opens at **https://leadflow-app-git-main-karanbehera844-7153.vercel.app** and its API runs at https://leadflow-api-z5do.onrender.com/api/v1.
 
 ### `server/.env`
 
@@ -52,7 +52,7 @@ The screens open at **http://localhost:5185** and the API runs at http://localho
 | `MONGO_URI` | Your MongoDB Atlas connection string, with `/flowdesk` before the `?` (see below). |
 | `JWT_SECRET` | A long random string. Changing it signs everyone out. |
 | `SETUP_KEY` | A one-time key, used only to create the first Super Admin. |
-| `CLIENT_URL` | Where the screens run: `http://localhost:5185`, plus your live address, separated by commas. |
+| `CLIENT_URL` | Where the screens run: `https://leadflow-app-git-main-karanbehera844-7153.vercel.app`. Separate multiple allowed origins with commas. |
 | `PORT` | API port, `5051` by default. |
 | `SECRETS_KEY` | Optional. Encrypts the GST provider key in the database; defaults to `JWT_SECRET`, so without it a new `JWT_SECRET` means entering the provider key again. |
 
@@ -103,6 +103,17 @@ Without a provider, the app still checks every GSTIN (check digit, state code, P
 
 Use **Test** to see the provider's reply before saving. Keys are stored encrypted, and replies are kept for 30 days (changeable) so repeat lookups cost nothing. Business users never see which provider is used.
 
+## Quotations
+
+After a lead's demo, its owner prepares the quotation: from the lead (**Create quotation**, or by moving it to the Quotation stage), which opens the quotation studio with the words on the left and the PDF beside them, updating as they type.
+
+1. **Draft**: the Agent writes the subject, introduction, notes, validity and terms over the lead's quote lines. Changes save by themselves; every preview page says DRAFT.
+2. **Send for approval**: it goes to the Business Admin (the sidebar's **Quotations** shows a count), and the lead moves to *Approval pending*.
+3. The Business Admin **approves** it, or **sends it back** with a note the Agent sees. Approval freezes what the quotation says, moves the lead to *Approval received*, and only then can anyone **download the PDF**.
+4. **Make changes** (or changing the quote lines) starts the next revision (QT-0007-R1) as a draft; earlier approved versions stay downloadable.
+
+The Business Admin designs the PDF in **Quotation design** (also under Settings): layout (Modern, Classic, Minimal), colour, paper, logo, signature and stamp images, what the header, customer block and table show, CGST + SGST or IGST, amount in words, terms, bank details, signatory, footer, page numbers, and **who needs approval** (Agents only, Agents and Admins, or nobody). The PDF is made on the server (pdfkit, Inter font in `server/src/assets/fonts`, SIL Open Font License), so the approval rule can't be skipped.
+
 ## API
 
 All routes are under `/api/v1`. Every call except sign-in needs `Authorization: Bearer <token>`; the Super Admin picks a business with the `X-Business-Id` header.
@@ -115,6 +126,7 @@ All routes are under `/api/v1`. Every call except sign-in needs `Authorization: 
 | Catalog | `GET /catalog`, `POST /catalog/products`, `PUT·PATCH·DELETE /catalog/products/:id`, `POST /catalog/reorder`, `POST /catalog/template` |
 | Customers | `GET·POST /customers`, `GET·PATCH·DELETE /customers/:id`, `GET /gst/:gstin` |
 | Leads | `GET·POST /leads`, `GET /leads/export`, `GET·PATCH·DELETE /leads/:id`, `POST /leads/:id/activities` |
+| Quotations | `GET /quotations`, `GET /quotations/summary`, `POST·PATCH /quotations/lead/:id`, `POST /quotations/lead/:id/submit·approve·changes·withdraw·revise·preview`, `GET /quotations/lead/:id/pdf`, `POST /quotations/design-preview`, `GET·PUT·DELETE /quotations/assets/:kind` |
 | Dashboards | `GET /dashboard`, `GET /dashboard/reports`, `GET /dashboard/platform` |
 
 ## Folders

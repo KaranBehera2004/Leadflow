@@ -29,10 +29,56 @@ export const DEFAULT_RULES = { agentsSeeAllLeads: false, agentsSeeAllCustomers: 
 
 export const DEFAULT_CATALOG_SETTINGS = { label: 'Products', otherLabel: 'Others', gstRate: 18, quoteValidityDays: 15, quoteTerms: '', bankDetails: '' };
 
+// Quotations: how the PDF looks (Business Admin → Quotation design) and who must approve one
+// before it can be downloaded. Terms, bank details, validity and GST rate stay in catalogSettings.
+export const QUOTATION_TEMPLATES = ['modern', 'classic', 'minimal'];
+export const QUOTATION_PAPERS = ['A4', 'LETTER'];
+export const QUOTATION_DENSITIES = ['comfortable', 'compact'];
+export const LOGO_SIZES = ['small', 'medium', 'large'];
+// agents: only Agents' quotations need the Business Admin's approval; all: Agents' and Admins';
+// none: nobody's. The Business Admin's own quotations never wait.
+export const QUOTATION_APPROVAL = ['agents', 'all', 'none'];
+export const QUOTATION_STATUSES = ['draft', 'pending', 'approved', 'changes'];
+export const QUOTATION_ASSETS = ['logo', 'signature', 'stamp'];
+export const QUOTATION_COLUMNS = ['hsn', 'qty', 'rate', 'tax', 'amount'];
+export const DEFAULT_QUOTATION_SETTINGS = {
+  template: 'modern',
+  accent: '#c2410c',
+  paper: 'A4',
+  density: 'comfortable',
+  title: 'Quotation',
+  numberPrefix: 'QT-',
+  logoSize: 'medium',
+  showBusinessName: true,
+  showAddress: true,
+  showContact: true,
+  showGstin: true,
+  customerHeading: 'Quotation for',
+  showAttention: true,
+  showCustomerGstin: true,
+  showSubject: true,
+  intro: 'Dear {contact},\n\nThank you for your time and interest. As discussed, please find our quotation for {subject} below.',
+  columns: { hsn: false, qty: true, rate: true, tax: false, amount: true },
+  hsnCode: '',
+  showItemDetails: true,
+  splitGst: true,
+  showAmountInWords: true,
+  showTerms: true,
+  showBank: true,
+  closing: 'We look forward to working with you.',
+  signatoryName: '',
+  signatoryTitle: 'Authorised signatory',
+  showSignature: true,
+  footerNote: 'This is a computer-generated quotation.',
+  showPageNumbers: true,
+  approval: 'agents',
+  moveStages: true,
+};
+
 export const ACCENTS = ['ember', 'indigo', 'teal', 'blue', 'emerald', 'rose'];
 export const PRIORITIES = ['hot', 'warm', 'cold'];
 export const SUBSCRIPTION_STATUSES = ['trial', 'active', 'suspended', 'cancelled'];
-export const ACTIVITY_TYPES = ['note', 'call', 'meeting', 'whatsapp', 'email', 'stage', 'status', 'assignment', 'quote', 'followup', 'system'];
+export const ACTIVITY_TYPES = ['note', 'call', 'meeting', 'whatsapp', 'email', 'stage', 'status', 'assignment', 'quote', 'quotation', 'followup', 'system'];
 export const LOGGABLE_ACTIVITY_TYPES = ['note', 'call', 'meeting', 'whatsapp', 'email'];
 
 export const clone = (value) => JSON.parse(JSON.stringify(value));

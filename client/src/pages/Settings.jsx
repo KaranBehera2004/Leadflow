@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BadgeCheck, Building2, FileText, KeyRound, ListChecks, Package, SlidersHorizontal, Workflow } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Building2, FileText, KeyRound, ListChecks, Package, Palette, SlidersHorizontal, Workflow } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useToast } from '../lib/context';
 import { count } from '../lib/format';
@@ -7,13 +7,14 @@ import { INDIAN_STATES, cleanGstin, inspectGstin } from '../lib/gstin';
 import { FEATURES, RULES, SUBSCRIPTION_LABELS } from '../lib/meta';
 import { navigate } from '../lib/router';
 import { ListEditor, StageEditor, SwitchList, stagesPayload } from '../components/editors';
-import { Badge, Button, Card, Input, Notice, PageHeader, Select, TextArea, cx } from '../components/ui';
+import { Badge, Button, Card, Input, Notice, PageHeader, Select, cx } from '../components/ui';
 
 const SECTIONS = [
   { id: 'profile', label: 'Business profile', icon: Building2 },
   { id: 'pipeline', label: 'Lead stages', icon: Workflow },
   { id: 'options', label: 'Sources & lost reasons', icon: ListChecks },
   { id: 'catalog', label: 'Catalog & quotations', icon: FileText },
+  { id: 'quotation-design', label: 'Quotation design', icon: Palette, href: '#/quotation-design' },
   { id: 'access', label: 'Access rules', icon: KeyRound },
   { id: 'plan', label: 'Plan & features', icon: Package },
 ];
@@ -161,26 +162,27 @@ function OptionsSection({ business }) {
 function CatalogSection({ business }) {
   const { saving, error, save } = useSaver();
   const settings = business.catalogSettings || {};
-  const [form, setForm] = useState({
-    label: settings.label || 'Products', otherLabel: settings.otherLabel || 'Others', gstRate: settings.gstRate ?? 18,
-    quoteValidityDays: settings.quoteValidityDays ?? 15, quoteTerms: settings.quoteTerms || '', bankDetails: settings.bankDetails || '',
-  });
+  const [form, setForm] = useState({ label: settings.label || 'Products', otherLabel: settings.otherLabel || 'Others', gstRate: settings.gstRate ?? 18 });
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
   return (
-    <Card title="Catalog & quotations" subtitle="How the two kinds of lead are named, and what every quotation says.">
-      <div className="form-grid two">
-        <Input label="Catalog lead name" value={form.label} maxLength={40} onChange={(event) => set({ label: event.target.value })} hint="The first choice when creating a lead, e.g. JustConnect." />
-        <Input label="Other lead name" value={form.otherLabel} maxLength={40} onChange={(event) => set({ otherLabel: event.target.value })} hint="The second choice, e.g. Others." />
-        <Input label="GST rate" type="number" min="0" max="100" step="0.01" suffix="%" value={form.gstRate} onChange={(event) => set({ gstRate: event.target.value })} hint="Added to lines marked + GST." />
-        <Input label="Quotation valid for" type="number" min="1" max="365" suffix="days" value={form.quoteValidityDays} onChange={(event) => set({ quoteValidityDays: event.target.value })} />
-        <TextArea label="Terms & conditions" className="span-2" rows={5} value={form.quoteTerms} onChange={(event) => set({ quoteTerms: event.target.value })}
-          placeholder={'1. Prices are exclusive of GST unless stated.\n2. 100% advance with the order.\n3. Wallet balance is non-refundable.'} />
-        <TextArea label="Bank details" className="span-2" rows={4} value={form.bankDetails} onChange={(event) => set({ bankDetails: event.target.value })}
-          placeholder={'Account name\nBank, branch\nA/c no. · IFSC'} />
-      </div>
-      <div className="row-gap muted small"><Package size={14} />Products and prices live in the <button type="button" className="link-btn" onClick={() => navigate('/catalog')}>catalog</button>.</div>
-      <SaveBar saving={saving} error={error} onSave={() => save({ catalogSettings: { ...form, gstRate: Number(form.gstRate), quoteValidityDays: Number(form.quoteValidityDays) } }, 'Quotation settings saved')} />
-    </Card>
+    <>
+      <Card title="Catalog & quotations" subtitle="How the two kinds of lead are named, and the GST on quotes.">
+        <div className="form-grid two">
+          <Input label="Catalog lead name" value={form.label} maxLength={40} onChange={(event) => set({ label: event.target.value })} hint="The first choice when creating a lead, e.g. JustConnect." />
+          <Input label="Other lead name" value={form.otherLabel} maxLength={40} onChange={(event) => set({ otherLabel: event.target.value })} hint="The second choice, e.g. Others." />
+          <Input label="GST rate" type="number" min="0" max="100" step="0.01" suffix="%" value={form.gstRate} onChange={(event) => set({ gstRate: event.target.value })} hint="Added to lines marked + GST." />
+        </div>
+        <div className="row-gap muted small"><Package size={14} />Products and prices live in the <button type="button" className="link-btn" onClick={() => navigate('/catalog')}>catalog</button>.</div>
+        <SaveBar saving={saving} error={error} onSave={() => save({ catalogSettings: { ...form, gstRate: Number(form.gstRate) } }, 'Catalog settings saved')} />
+      </Card>
+      <Card title="Quotation PDF and approval" subtitle="Logo, layout, colours, terms, bank details, signature, validity, and who approves quotations.">
+        <div className="design-link">
+          <Palette size={20} />
+          <p>Everything on the quotation PDF, with a live preview, is in Quotation design.</p>
+          <Button variant="secondary" iconRight={ArrowRight} onClick={() => navigate('/quotation-design')}>Open Quotation design</Button>
+        </div>
+      </Card>
+    </>
   );
 }
 
@@ -227,7 +229,7 @@ export default function Settings() {
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
           {SECTIONS.map((item) => (
-            <a key={item.id} href={`#/settings/${item.id}`} className={cx(section === item.id && 'active')} aria-current={section === item.id ? 'page' : undefined}>
+            <a key={item.id} href={item.href || `#/settings/${item.id}`} className={cx(section === item.id && 'active')} aria-current={section === item.id ? 'page' : undefined}>
               <item.icon size={16} />{item.label}
             </a>
           ))}

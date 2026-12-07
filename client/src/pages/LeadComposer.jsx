@@ -10,7 +10,7 @@ import { navigate } from '../lib/router';
 import { FollowUpPicker } from '../components/Activity';
 import { CatalogBrowser } from '../components/Catalog';
 import { CustomerForm, customerPayload, customerProblems, emptyCustomer } from '../components/CustomerForm';
-import { QuoteEditor, QuoteTotals, customLine, itemsPayload, quoteFor } from '../components/QuoteEditor';
+import { QuoteEditor, QuoteTotals, customLine, discountPayload, itemsPayload, quoteFor } from '../components/QuoteEditor';
 import {
   Badge, Button, EmptyState, IconButton, Input, Modal, Notice, Segmented, Select, Spinner, TextArea, cx,
 } from '../components/ui';
@@ -73,8 +73,8 @@ function CustomerPicker({ selected, onSelect }) {
   );
 }
 
-function QuoteTray({ items, onChange, gstRate }) {
-  const quote = quoteFor(items, gstRate);
+function QuoteTray({ items, onChange, gstRate, discount, canNegotiate }) {
+  const quote = quoteFor(items, gstRate, discount);
   return (
     <aside className="tray">
       <div className="tray-head"><ShoppingBag size={16} /><strong>Quote</strong><span className="muted">{items.length} line{items.length === 1 ? '' : 's'}</span></div>
@@ -92,7 +92,12 @@ function QuoteTray({ items, onChange, gstRate }) {
           ))}
         </ul>
       ) : <p className="tray-empty">Open a product card and add plans. They collect here.</p>}
-      {items.length > 0 && <QuoteTotals quote={quote} />}
+      {items.length > 0 && <QuoteTotals quote={quote} discount={discount} />}
+      {canNegotiate && (
+        <p className="tray-tip">
+          <strong>Negotiated a different price?</strong> Add the plan here, then change its price, rates and discount for this customer in <em>Review &amp; create</em>. The card prices stay the same.
+        </p>
+      )}
     </aside>
   );
 }
@@ -109,6 +114,8 @@ export default function LeadComposer({ type: initialType, customer: initialCusto
   const [step, setStep] = useState(() => (catalogOn && !initialType ? 'type' : (initialType === 'other' || !catalogOn ? 'requirement' : 'products')));
   const [products, setProducts] = useState(null);
   const [items, setItems] = useState([]);
+  // The extra discount on the whole quote ({ kind, value, label }), or null.
+  const [discount, setDiscount] = useState(null);
   const [requirement, setRequirement] = useState('');
   const [estimate, setEstimate] = useState('');
   const [mode, setMode] = useState(initialCustomer ? 'existing' : 'new');
@@ -184,6 +191,7 @@ export default function LeadComposer({ type: initialType, customer: initialCusto
         title: details.title.trim(),
         requirement: requirement.trim(),
         items: itemsPayload(items),
+        discount: items.length ? discountPayload(discount) : null,
         priority: details.priority,
         source: details.source,
         expectedCloseDate: details.expectedCloseDate ? fromInput(`${details.expectedCloseDate}T12:00`) : null,
@@ -212,7 +220,7 @@ export default function LeadComposer({ type: initialType, customer: initialCusto
     if (!started || await confirm({ title: 'Discard this lead?', message: 'What you entered here will be lost.', confirmLabel: 'Discard', danger: true })) onClose();
   };
 
-  const quote = quoteFor(items, gstRate);
+  const quote = quoteFor(items, gstRate, discount);
   const ownerOptions = members.map((member) => ({ value: member._id, label: `${personName(member)}${member._id === user._id ? ' (me)' : ''}` }));
 
   const header = (
@@ -289,7 +297,7 @@ export default function LeadComposer({ type: initialType, customer: initialCusto
           <div className="products-main">
             {!products ? <Spinner /> : <CatalogBrowser products={products} items={items} onChange={(value) => { setItems(value); setError(''); }} />}
           </div>
-          <QuoteTray items={items} onChange={setItems} gstRate={gstRate} />
+          <QuoteTray items={items} onChange={setItems} gstRate={gstRate} discount={discount} canNegotiate={permissions.canEditPrices} />
         </div>
       )}
 
@@ -323,8 +331,11 @@ export default function LeadComposer({ type: initialType, customer: initialCusto
               <section className="form-section">
                 <h3>Quote</h3>
                 <QuoteEditor items={items} onChange={setItems} gstRate={gstRate} canEditPrices={permissions.canEditPrices}
+                  discount={discount} onDiscountChange={setDiscount}
                   onAddProducts={() => go('products')} onAddCustom={() => setItems([...items, customLine()])} />
-                {!permissions.canEditPrices && <p className="field-hint">Catalog prices are locked by your Business Admin. Fill in prices marked “On request”.</p>}
+                {permissions.canEditPrices
+                  ? <p className="field-hint">Negotiated with the customer? Change a line’s rate or its plan rates (only this quote changes, the card stays the same), give a discount in % or ₹, or use “Add discount on total”. The quotation shows what you agreed.</p>
+                  : <p className="field-hint">Catalog prices and discounts are locked by your Business Admin. Fill in prices marked “On request”.</p>}
               </section>
             ) : (
               <section className="form-section">

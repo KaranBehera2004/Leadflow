@@ -1,0 +1,243 @@
+/* ---------- Quotations: the studio, the list, the design page, the lead's card and the PDF preview ----------
+   Flat colours from the app's tokens, in both themes. The PDF itself is drawn by the server. */
+
+/* The sidebar's count of quotations needing attention. */
+.nav-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+/* ---------- The PDF preview ---------- */
+.pdf-preview {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.pdf-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px 9px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.pdf-head strong { color: var(--ink); font-size: 13.5px; }
+.pdf-state { display: inline-flex; align-items: center; gap: 5px; color: var(--good); font-size: 12px; font-weight: 500; }
+.pdf-state.busy { color: var(--muted); }
+.pdf-state.bad { color: var(--bad); }
+.pdf-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.pdf-frame { position: relative; flex: 1; min-height: 520px; background: var(--sunken); }
+.pdf-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.pdf-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.pdf-error {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--bad-line);
+  border-radius: var(--radius);
+  background: var(--bad-soft);
+  color: var(--bad-strong);
+  font-size: 13px;
+}
+.pdf-note { margin: 0; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+
+/* ---------- The studio ---------- */
+.qs-page { display: flex; flex-direction: column; gap: 16px; }
+.qs-head { display: flex; flex-direction: column; gap: 6px; }
+.qs-back { display: inline-flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.qs-back:hover { color: var(--accent-strong); text-decoration: none; }
+.qs-head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.qs-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+.qs-title h1 { margin: 0; color: var(--ink); font: 700 24px / 1.2 var(--font-display); letter-spacing: -0.01em; }
+.qs-title h1 span { color: var(--muted); font-weight: 600; }
+.qs-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qs-sub { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 0; color: var(--muted); font-size: 13px; }
+.qs-sub span:not(:last-child)::after { content: '·'; margin: 0 10px; color: var(--faint); }
+.qs-sub span:first-child { color: var(--text); font-weight: 600; }
+.qs-quote { margin: 6px 0 0; font-style: italic; overflow-wrap: anywhere; }
+
+.qs-layout { display: grid; grid-template-columns: minmax(360px, 0.9fr) minmax(0, 1.1fr); gap: 18px; align-items: start; }
+.qs-editor { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.qs-preview,
+.qd-preview { position: sticky; top: calc(var(--topbar-h) + 16px); height: calc(100vh - var(--topbar-h) - 32px); min-height: 560px; }
+
+/* Lists inside cards keep the card's spacing above them (.card > * + *), so no margin-top resets here. */
+.qs-lines { margin-inline: 0; margin-bottom: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.qs-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.qs-lines li:first-child { padding-top: 2px; }
+.qs-lines li > div { min-width: 0; }
+.qs-lines strong { display: block; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.qs-lines small { color: var(--muted); font-size: 12px; }
+.qs-lines li > span { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qs-totals { max-width: 300px; margin: 12px 0 0 auto; display: grid; gap: 4px; }
+.qs-totals > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.qs-totals dt { color: var(--muted); }
+.qs-totals dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
+.qs-totals .qs-grand { margin-top: 2px; padding-top: 7px; border-top: 1px solid var(--line-strong); font-size: 14.5px; }
+.qs-totals .qs-grand dt,
+.qs-totals .qs-grand dd { color: var(--ink); font-weight: 700; }
+.qs-totals .qs-saving { font-size: 12px; }
+.qs-totals .qs-saving dt,
+.qs-totals .qs-saving dd { color: var(--good); font-weight: 600; }
+
+.qs-save { color: var(--good); font-size: 12px; font-weight: 600; }
+.qs-save.saving,
+.qs-save.unsaved { color: var(--muted); }
+.qs-save.error { color: var(--bad); }
+.qs-fields { min-width: 0; margin-inline: 0; margin-bottom: 0; padding: 0; border: 0; display: grid; gap: 14px; }
+.qs-field-group { display: grid; gap: 8px; }
+.qs-field-group > .toggle-row.compact,
+.toggle-grid > .toggle-row.compact { justify-self: start; }
+.qs-standard { margin: 0; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: var(--radius); background: var(--surface-2); color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+
+.qs-versions { margin-inline: 0; margin-bottom: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.qs-versions li { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border: 1px solid var(--good-line); border-radius: var(--radius); background: var(--good-soft); color: var(--good); }
+.qs-versions li > div { flex: 1; min-width: 0; }
+.qs-versions strong { display: block; color: var(--ink); font-size: 13px; }
+.qs-versions small { color: var(--muted); font-size: 12px; }
+.qs-history { margin-inline: 0; margin-bottom: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.qs-history li { display: flex; gap: 10px; }
+.qs-history li > div { min-width: 0; }
+.qs-history-icon { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-2); color: var(--muted); }
+.qs-history .is-approved .qs-history-icon { border-color: var(--good-line); background: var(--good-soft); color: var(--good); }
+.qs-history .is-changes .qs-history-icon { border-color: var(--bad-line); background: var(--bad-soft); color: var(--bad); }
+.qs-history .is-submitted .qs-history-icon { border-color: var(--warn-line); background: var(--warn-soft); color: var(--warn); }
+.qs-history p { margin: 0; color: var(--text); font-size: 13px; }
+.qs-history small { color: var(--faint); font-size: 11.5px; }
+
+/* ---------- The lead's quotation card ---------- */
+.qcard { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); }
+.qcard.compact { box-shadow: none; }
+.qcard.is-new { border-style: dashed; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.qcard-icon { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--accent-soft); color: var(--accent-strong); }
+.qcard.is-draft .qcard-icon { background: var(--surface-2); color: var(--muted); }
+.qcard.is-pending .qcard-icon { background: var(--warn-soft); color: var(--warn); }
+.qcard.is-changes .qcard-icon { background: var(--bad-soft); color: var(--bad); }
+.qcard.is-approved .qcard-icon { background: var(--good-soft); color: var(--good); }
+.qcard-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.qcard-text strong { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink); font-size: 14px; }
+.qcard-text small { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.qcard-actions { display: flex; gap: 6px; }
+
+/* ---------- The list ---------- */
+.quotations-page .toolbar .search-box { flex: 1; min-width: 220px; max-width: 360px; margin-left: auto; }
+.quotations-table .cust-cell small { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.quotations-table tr.is-pending td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+.quotations-table tr.is-changes td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.cell-note { display: block; max-width: 220px; margin-top: 4px; overflow: hidden; color: var(--bad-strong); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- The design page ---------- */
+.qd-layout { display: grid; grid-template-columns: minmax(360px, 560px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.qd-form { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.qd-savebar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.qd-savebar span { flex: 1; color: var(--ink); font-size: 13px; font-weight: 600; }
+
+.tpl-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tpl-card { position: relative; display: grid; gap: 3px; padding: 10px; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; cursor: pointer; transition: border-color 0.12s, box-shadow 0.12s; }
+.tpl-card:hover { border-color: var(--line-strong); }
+.tpl-card.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.tpl-card strong { color: var(--ink); font-size: 13px; }
+.tpl-card small { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.tpl-check { position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; }
+
+/* A layout's little drawing: paper stays white in both themes, like the PDF. */
+.tpl-sketch { position: relative; height: 86px; margin-bottom: 5px; padding: 11px 10px 8px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.tpl-sketch i { display: block; }
+.tpl-sketch b { display: block; }
+.tpl-band { position: absolute; top: 0; left: 0; right: 0; height: 4px; }
+.tpl-modern .tpl-band { background: var(--tpl); }
+.tpl-head { display: flex; justify-content: space-between; }
+.tpl-head b { height: 6px; border-radius: 2px; background: #cbd5e1; }
+.tpl-head b:first-child { width: 36%; }
+.tpl-head b:last-child { width: 26%; background: #0f172a; }
+.tpl-modern .tpl-head b:last-child { background: var(--tpl); }
+.tpl-table { display: grid; gap: 3px; }
+.tpl-table b { height: 7px; border-bottom: 1px solid #e2e8f0; }
+.tpl-modern .tpl-table b:first-child { border: 0; background: var(--tpl); }
+.tpl-classic .tpl-table b { border: 1px solid #cbd5e1; }
+.tpl-classic .tpl-table b:first-child { background: #f1f5f9; }
+.tpl-minimal .tpl-table b:first-child { border-bottom: 1.5px solid #0f172a; }
+.tpl-total { align-self: flex-end; width: 42%; height: 8px; margin-top: auto; background: var(--tpl); }
+.tpl-classic .tpl-total { background: #e2e8f0; }
+.tpl-minimal .tpl-total { height: 0; border-top: 1.5px solid var(--tpl); }
+
+.swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.swatch { width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid var(--surface); border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 1px var(--line-strong); color: #fff; cursor: pointer; }
+.swatch.active { box-shadow: 0 0 0 2px var(--ink); }
+.swatch-custom { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; }
+.swatch-custom input[type='color'] { width: 32px; height: 32px; padding: 0; border: 1px solid var(--line-strong); border-radius: 8px; background: none; cursor: pointer; }
+.swatch-custom .input { width: 96px; height: 32px; }
+
+.toggle-stack { display: grid; gap: 8px; }
+.toggle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+
+.asset-picker { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.asset-thumb { width: 132px; height: 72px; flex: none; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--faint); }
+.asset-thumb.stamp { width: 72px; }
+.asset-thumb.empty { border-style: dashed; }
+.asset-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.asset-text { min-width: 0; display: grid; gap: 4px; }
+.asset-text strong { color: var(--ink); font-size: 13.5px; }
+.asset-text small { color: var(--muted); font-size: 12px; }
+.asset-text .row-gap { margin-top: 4px; }
+
+.choice-cards { display: grid; gap: 8px; }
+.choice-card { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; cursor: pointer; transition: border-color 0.12s, background 0.12s; }
+.choice-card:hover { border-color: var(--line-strong); }
+.choice-card.active { border-color: var(--accent); background: var(--accent-soft); }
+.choice-card strong { display: block; color: var(--ink); font-size: 13.5px; }
+.choice-card small { color: var(--muted); font-size: 12px; }
+.choice-dot { width: 16px; height: 16px; flex: none; margin-top: 2px; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--surface); }
+.choice-card.active .choice-dot { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
+
+/* Settings → Catalog & quotations: the way to the design page. */
+.design-link { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius); color: var(--accent-strong); }
+.design-link p { flex: 1; margin: 0; color: var(--text); font-size: 13px; }
+
+.modal-foot-note { margin-right: auto; font-size: 13px; }
+
+@media (max-width: 1100px) {
+  .qs-layout,
+  .qd-layout { grid-template-columns: minmax(0, 1fr); }
+  .qs-preview,
+  .qd-preview { position: static; height: 80vh; min-height: 480px; }
+}
+@media (max-width: 640px) {
+  .tpl-cards { grid-template-columns: minmax(0, 1fr); }
+  .asset-picker,
+  .design-link { flex-direction: column; align-items: flex-start; }
+  .qcard { flex-wrap: wrap; }
+  .qcard-actions { width: 100%; justify-content: flex-end; }
+  .qs-title h1 { font-size: 20px; }
+}

@@ -15,7 +15,9 @@ import CatalogPage from './pages/CatalogPage';
 import Team from './pages/Team';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
-import Quotation from './pages/Quotation';
+import QuotationStudio from './pages/QuotationStudio';
+import Quotations from './pages/Quotations';
+import QuotationDesign from './pages/QuotationDesign';
 import LeadComposer from './pages/LeadComposer';
 import PlatformOverview from './pages/admin/PlatformOverview';
 import Businesses from './pages/admin/Businesses';
@@ -168,7 +170,7 @@ function Root() {
 
   const titles = {
     dashboard: 'Dashboard', leads: 'Leads', followups: 'Follow-ups', customers: 'Customers', catalog: catalogNavLabel(business),
-    team: 'Team', reports: 'Reports', settings: 'Settings',
+    team: 'Team', reports: 'Reports', settings: 'Settings', quotations: 'Quotations', quote: 'Quotation', 'quotation-design': 'Quotation design',
     admin: route.id === 'businesses' ? 'Businesses' : route.id === 'settings' ? 'Platform settings' : 'Platform overview',
   };
   const title = titles[route.page] || '';
@@ -176,13 +178,6 @@ function Root() {
 
   if (!user) return <Login onSignedIn={onSignedIn} />;
   if (booting) return <div className="boot"><Spinner label="Opening your workspace…" /></div>;
-  if (route.page === 'quote') {
-    return (
-      <AppContext.Provider value={value}>
-        {business ? <Quotation id={route.id} /> : <Blocked icon={SearchX} title="Open the business first" text="Choose the business this quotation belongs to, then try again." />}
-      </AppContext.Provider>
-    );
-  }
 
   const isSuper = user.role === 'super_admin';
   const page = () => {
@@ -209,6 +204,9 @@ function Root() {
       case 'followups': return off('followUps') ? featureOff : <FollowUps />;
       case 'customers': return off('customers') ? featureOff : <Customers />;
       case 'catalog': return off('catalog') ? featureOff : <CatalogPage />;
+      case 'quotations': return off('catalog') ? featureOff : <Quotations />;
+      case 'quote': return off('catalog') ? featureOff : <QuotationStudio key={route.id} id={route.id} />;
+      case 'quotation-design': return off('catalog') ? featureOff : permissions?.canManageSettings ? <QuotationDesign /> : notAllowed;
       case 'team': return permissions?.canManageTeam ? <Team /> : notAllowed;
       case 'reports': return off('reports') ? featureOff : <Reports />;
       case 'settings': return permissions?.canManageSettings ? <Settings /> : notAllowed;

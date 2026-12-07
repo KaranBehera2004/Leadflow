@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BarChart3, Building, Building2, CalendarClock, Check, ChevronDown, ChevronRight, ChevronsUpDown, Gauge, KeyRound, LayoutDashboard,
+  BarChart3, Building, Building2, CalendarClock, Check, ChevronDown, ChevronRight, ChevronsUpDown, FileText, Gauge, KeyRound, LayoutDashboard,
   LayoutGrid, LogOut, Menu as MenuIcon, Plus, Search, Settings2, SlidersHorizontal, Target, UserRound, UsersRound, X,
 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -21,13 +21,14 @@ export function useNavigation() {
   const isSuper = user.role === 'super_admin';
   return useMemo(() => {
     const features = business?.features || {};
-    const item = (to, label, icon, feature) => {
+    const item = (to, label, icon, feature, also = []) => {
       if (feature && !features[feature] && !isSuper) return null;
-      return { to, label, icon, off: Boolean(feature && !features[feature]) };
+      return { to, label, icon, off: Boolean(feature && !features[feature]), also };
     };
     const workspace = business ? [
       item('/dashboard', 'Dashboard', LayoutDashboard),
       item('/leads', 'Leads', Target),
+      item('/quotations', 'Quotations', FileText, 'catalog', ['/quote', '/quotation-design']),
       item('/followups', 'Follow-ups', CalendarClock, 'followUps'),
       item('/customers', 'Customers', Building2, 'customers'),
       item('/catalog', catalogNavLabel(business), LayoutGrid, 'catalog'),
@@ -44,12 +45,33 @@ export function useNavigation() {
   }, [business, permissions, isSuper]);
 }
 
-function NavLink({ item, path, onNavigate }) {
-  const active = item.exact ? path === item.to : path === item.to || path.startsWith(`${item.to}/`);
+// Quotations that need the person's attention, for the sidebar: to approve (Business Admin) or
+// sent back to them (everyone else). Checked on every data change and once a minute.
+function useQuotationCount() {
+  const { business, permissions, dataVersion } = useApp();
+  const [count, setCount] = useState(0);
+  const on = Boolean(business && (business.features?.catalog || permissions?.role === 'super_admin'));
+  const approver = Boolean(permissions?.canApproveQuotations);
+  useEffect(() => {
+    if (!on) return undefined;
+    let cancelled = false;
+    const load = () => api.quotations.summary()
+      .then((summary) => { if (!cancelled) setCount(approver ? summary.toApprove : summary.sentBack); })
+      .catch(() => {});
+    load();
+    const timer = setInterval(load, 60000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [on, approver, business?._id, dataVersion]);
+  return on ? { count, approver } : { count: 0, approver };
+}
+
+function NavLink({ item, path, onNavigate, badge }) {
+  const active = item.exact ? path === item.to : path === item.to || path.startsWith(`${item.to}/`) || item.also?.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
   return (
     <a href={`#${item.to}`} className={cx('nav-link', active && 'active')} aria-current={active ? 'page' : undefined} onClick={onNavigate}>
       <item.icon size={18} strokeWidth={active ? 2.3 : 2} />
       <span>{item.label}</span>
+      {badge?.count > 0 && <em className="nav-badge" title={badge.title}>{badge.count}</em>}
       {item.off && <em className="nav-off" title="Switched off for this business">off</em>}
     </a>
   );
@@ -113,7 +135,11 @@ function WorkspacePicker({ onNavigate }) {
 export function Sidebar({ open, onClose, path }) {
   const { user, platform, business } = useApp();
   const nav = useNavigation();
+  const quotations = useQuotationCount();
   const isSuper = user.role === 'super_admin';
+  const badgeFor = (item) => (item.to === '/quotations'
+    ? { count: quotations.count, title: quotations.approver ? `${quotations.count} waiting for your approval` : `${quotations.count} sent back for changes` }
+    : null);
   return (
     <>
       <div className={cx('nav-scrim', open && 'show')} onClick={onClose} aria-hidden="true" />
@@ -143,7 +169,7 @@ export function Sidebar({ open, onClose, path }) {
           {nav.workspace.length > 0 && (
             <div className="nav-group">
               <p className="nav-label">Workspace</p>
-              {nav.workspace.map((item) => <NavLink key={item.to} item={item} path={path} onNavigate={onClose} />)}
+              {nav.workspace.map((item) => <NavLink key={item.to} item={item} path={path} onNavigate={onClose} badge={badgeFor(item)} />)}
             </div>
           )}
         </nav>

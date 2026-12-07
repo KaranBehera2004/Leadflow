@@ -1,4 +1,5 @@
 import Lead from '../models/Lead.js';
+import { quotationSettingsOf } from './business.js';
 
 // Who may see and change what, inside one business. Business Admin = everything in the business,
 // Admin = all leads and customers plus agents, Agent = their own leads and customers.
@@ -51,6 +52,13 @@ export async function canEditCustomer(req, customer) {
   return req.user.role !== 'agent' || agentReachesCustomer(req, customer);
 }
 
+/** Whether a quotation this person finalises must first be approved by the Business Admin (Quotation design → Approval). */
+export function quotationNeedsApproval(req) {
+  const { approval } = quotationSettingsOf(req.business);
+  if (approval === 'none' || isOwner(req.user)) return false;
+  return approval === 'all' || req.user.role === 'agent';
+}
+
 export const canEditPrices = (req) => isManager(req.user) || req.business?.rules?.agentsEditPrices !== false;
 export const canExport = (req) => isSuper(req.user) || (req.business?.features?.export === true && (isManager(req.user) || rule(req, 'agentsExport')));
 export const canDeleteLeads = (req) => isOwner(req.user) || (req.user.role === 'admin' && rule(req, 'adminsDeleteLeads'));
@@ -68,5 +76,7 @@ export function permissionsFor(req) {
     canManageSettings: isOwner(req.user),
     canManageTeam: isManager(req.user),
     canAssign: isManager(req.user),
+    canApproveQuotations: isOwner(req.user),
+    quotationNeedsApproval: quotationNeedsApproval(req),
   };
 }
