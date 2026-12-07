@@ -19,6 +19,7 @@ export const FEATURES = [
   { key: 'followUps', label: 'Follow-ups', description: 'A daily list of overdue and upcoming follow-ups.' },
   { key: 'reports', label: 'Reports', description: 'Funnel, team, product, source and trend reports.' },
   { key: 'export', label: 'CSV export', description: 'Download leads as a spreadsheet.' },
+  { key: 'whatsapp', label: 'WhatsApp', description: 'Send messages and approved quotations to customers from a connected JustConnect WhatsApp number.' },
 ];
 
 export const RULES = [
@@ -26,7 +27,7 @@ export const RULES = [
   { key: 'agentsSeeAllCustomers', label: 'Agents see every customer', description: 'Off: Agents see only their own customers.' },
   { key: 'agentsEditPrices', label: 'Agents can change quoted prices and give discounts', description: 'Off: Agents quote catalog prices as they are, without discounts. Prices on request can always be filled in.' },
   { key: 'agentsExport', label: 'Agents can export leads', description: 'Needs CSV export to be switched on for the business.' },
-  { key: 'adminsDeleteLeads', label: 'Admins can delete leads', description: 'Off: only the Business Admin can delete leads.' },
+  { key: 'teamDeletesLeads', label: 'Admins and Agents can delete leads', description: 'Agents can delete only their own leads. A deleted lead goes to the Super Admin, who can restore it. Off: only the Business Admin can delete leads.' },
 ];
 
 export const PRIORITIES = [

@@ -109,6 +109,14 @@ export function quotationSettingsOf(business) {
 }
 
 // What every screen needs to know about the business it is working in.
+// What everyone in the business may know about its WhatsApp connection: never the key.
+export function whatsappView(business) {
+  const connection = business?.whatsapp;
+  if (!connection?.apiKey) return { connected: false };
+  const number = connection.numbers?.find((item) => item.id === connection.numberId) || null;
+  return { connected: true, account: connection.account || '', number: number ? { id: number.id, phone: number.phone, name: number.name } : null };
+}
+
 export function workspaceView(business) {
   const plain = business.toObject ? business.toObject() : business;
   return {
@@ -133,6 +141,7 @@ export function workspaceView(business) {
     pipelineStages: [...(plain.pipelineStages || [])].sort((a, b) => a.order - b.order),
     sources: plain.sources || [],
     lostReasons: plain.lostReasons || [],
+    whatsapp: whatsappView(plain),
     createdAt: plain.createdAt,
   };
 }

@@ -17,6 +17,7 @@ OBD and more) and the quote, with GST, is worked out for them.
 ## What is in it
 
 - **Leads** in two kinds: *JustConnect* (built from catalog plans) and *Others* (any requirement with an estimated value). List or board view, filters, search, CSV export.
+- **Deleting leads**: the Business Admin deletes any lead; Admins any lead and Agents their own, unless the Business Admin switches that off (Settings → Access rules). A deleted lead disappears from the business and waits in the Super Admin's **Deleted leads**, which shows who deleted it and why; the Super Admin restores it or deletes it permanently.
 - **Stages**: Identified → Product demo → Quotation → Approval pending → Approval received → Order closed. Order closed is the "won" stage. Lost is separate and needs a reason. Business Admins can rename, recolour, reorder and add stages.
 - **Customers** with full business, GST, contact and address details. Typing a GSTIN checks it and fills the business name, PAN, GST status and address (see GST auto-fill). Whatever an agent saves, the Business Admin sees.
 - **Follow-ups**: overdue, today and upcoming lists, with call/WhatsApp buttons and "log and plan next".
@@ -54,7 +55,9 @@ The deployed app opens at **https://leadflow-app-git-main-karanbehera844-7153.ve
 | `SETUP_KEY` | A one-time key, used only to create the first Super Admin. |
 | `CLIENT_URL` | Where the screens run: `https://leadflow-app-git-main-karanbehera844-7153.vercel.app`. Separate multiple allowed origins with commas. |
 | `PORT` | API port, `5051` by default. |
-| `SECRETS_KEY` | Optional. Encrypts the GST provider key in the database; defaults to `JWT_SECRET`, so without it a new `JWT_SECRET` means entering the provider key again. |
+| `SECRETS_KEY` | Optional. Encrypts the GST provider key and each business's WhatsApp key in the database, and signs quotation links; defaults to `JWT_SECRET`, so without it a new `JWT_SECRET` means entering those keys again. |
+| `WHATSAPP_API_URL` | Optional. The JustConnect WhatsApp business API; `https://waba-1eu9.onrender.com/api/v1` by default. |
+| `PUBLIC_API_URL` | Optional. This API's public address (for example `https://leadflow-api-z5do.onrender.com`), used in quotation links sent in WhatsApp templates. Without it the address the request came in on is used. |
 
 If the screens are served from somewhere other than the default, set `VITE_API_URL` (for example `https://api.yourdomain.com/api/v1`) when building the client.
 
@@ -114,6 +117,16 @@ After a lead's demo, its owner prepares the quotation: from the lead (**Create q
 
 The Business Admin designs the PDF in **Quotation design** (also under Settings): layout (Modern, Classic, Minimal), colour, paper, logo, signature and stamp images, what the header, customer block and table show, CGST + SGST or IGST, amount in words, terms, bank details, signatory, footer, page numbers, and **who needs approval** (Agents only, Agents and Admins, or nobody). The PDF is made on the server (pdfkit, Inter font in `server/src/assets/fonts`, SIL Open Font License), so the approval rule can't be skipped.
 
+## WhatsApp
+
+A business sends WhatsApp from LeadFlow through its JustConnect WhatsApp account (the Super Admin switches the **WhatsApp** feature per business; it is on by default).
+
+1. In the WhatsApp app, **Integrations → API keys**: make a key with *Add and update customers*, *Read templates* and *Send messages*, limited to the number to send from.
+2. In LeadFlow, the Business Admin pastes it in **Settings → WhatsApp** and picks the **Send from** number. The key is stored encrypted and never shown again.
+3. Whoever may change a lead sees **WhatsApp** on it: a message, or an approved template with its blanks filled in. An approved quotation has **WhatsApp** on its card and **Send on WhatsApp** in the studio: the PDF goes directly.
+
+WhatsApp allows free messages and the PDF only within 24 hours after the customer last messaged the number. After that the window switches to templates; for a quotation, a template with a **Document** heading carries the PDF through a signed link that works for 7 days (`/api/v1/shared/quotations/…`). Templates are made in the WhatsApp app and appear in LeadFlow once approved. Each send adds the customer in the WhatsApp app (tagged *LeadFlow*) and notes it in the lead's history; replies arrive in the WhatsApp app's Inbox.
+
 ## API
 
 All routes are under `/api/v1`. Every call except sign-in needs `Authorization: Bearer <token>`; the Super Admin picks a business with the `X-Business-Id` header.
@@ -126,6 +139,8 @@ All routes are under `/api/v1`. Every call except sign-in needs `Authorization: 
 | Catalog | `GET /catalog`, `POST /catalog/products`, `PUT·PATCH·DELETE /catalog/products/:id`, `POST /catalog/reorder`, `POST /catalog/template` |
 | Customers | `GET·POST /customers`, `GET·PATCH·DELETE /customers/:id`, `GET /gst/:gstin` |
 | Leads | `GET·POST /leads`, `GET /leads/export`, `GET·PATCH·DELETE /leads/:id`, `POST /leads/:id/activities` |
+| Deleted leads (Super Admin) | `GET /deleted-leads`, `GET /deleted-leads/count`, `GET /deleted-leads/:id`, `POST /deleted-leads/restore`, `POST /deleted-leads/purge` |
+| WhatsApp | `GET·PATCH·DELETE /whatsapp`, `POST /whatsapp/connect`, `POST /whatsapp/check`, `GET /whatsapp/templates`, `POST /whatsapp/lead/:id/send`; no sign-in: `GET /shared/quotations/:token` |
 | Quotations | `GET /quotations`, `GET /quotations/summary`, `POST·PATCH /quotations/lead/:id`, `POST /quotations/lead/:id/submit·approve·changes·withdraw·revise·preview`, `GET /quotations/lead/:id/pdf`, `POST /quotations/design-preview`, `GET·PUT·DELETE /quotations/assets/:kind` |
 | Dashboards | `GET /dashboard`, `GET /dashboard/reports`, `GET /dashboard/platform` |
 

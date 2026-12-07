@@ -16,6 +16,12 @@
   font-weight: 700;
 }
 
+/* A count that is waiting, not urgent (Deleted leads). */
+.nav-badge-quiet {
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.88);
+}
+
 /* ---------- The PDF preview ---------- */
 .pdf-preview {
   height: 100%;

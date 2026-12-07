@@ -21,11 +21,14 @@ export const DEFAULT_SOURCES = ['Website', 'Referral', 'Cold call', 'Walk-in', '
 
 export const DEFAULT_LOST_REASONS = ['Price too high', 'Went with a competitor', 'No requirement now', 'Not reachable', 'Budget not approved', 'Other'];
 
-export const FEATURE_KEYS = ['catalog', 'customers', 'gstLookup', 'pipeline', 'followUps', 'reports', 'export'];
-export const DEFAULT_FEATURES = { catalog: false, customers: true, gstLookup: true, pipeline: true, followUps: true, reports: true, export: true };
+// whatsapp: sending from a connected JustConnect WhatsApp account (Settings → WhatsApp), added 7 Dec 2026.
+export const FEATURE_KEYS = ['catalog', 'customers', 'gstLookup', 'pipeline', 'followUps', 'reports', 'export', 'whatsapp'];
+export const DEFAULT_FEATURES = { catalog: false, customers: true, gstLookup: true, pipeline: true, followUps: true, reports: true, export: true, whatsapp: true };
 
-export const RULE_KEYS = ['agentsSeeAllLeads', 'agentsSeeAllCustomers', 'agentsEditPrices', 'agentsExport', 'adminsDeleteLeads'];
-export const DEFAULT_RULES = { agentsSeeAllLeads: false, agentsSeeAllCustomers: false, agentsEditPrices: true, agentsExport: false, adminsDeleteLeads: false };
+// teamDeletesLeads: Admins (any lead) and Agents (their own) may delete leads. A deleted lead goes to
+// the Super Admin, who can restore it, so it is on by default. It replaced adminsDeleteLeads (7 Dec 2026).
+export const RULE_KEYS = ['agentsSeeAllLeads', 'agentsSeeAllCustomers', 'agentsEditPrices', 'agentsExport', 'teamDeletesLeads'];
+export const DEFAULT_RULES = { agentsSeeAllLeads: false, agentsSeeAllCustomers: false, agentsEditPrices: true, agentsExport: false, teamDeletesLeads: true };
 
 export const DEFAULT_CATALOG_SETTINGS = { label: 'Products', otherLabel: 'Others', gstRate: 18, quoteValidityDays: 15, quoteTerms: '', bankDetails: '' };
 

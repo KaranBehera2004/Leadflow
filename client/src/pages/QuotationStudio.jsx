@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, CheckCircle2, Clock3, Download, FilePen, History, ListPlus, Lock, Palette, Pencil, RotateCcw, Send, ShieldCheck, Undo2, XCircle,
+  ArrowLeft, CheckCircle2, Clock3, Download, FilePen, History, ListPlus, Lock, MessageCircle, Palette, Pencil, RotateCcw, Send, ShieldCheck, Undo2, XCircle,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useConfirm, useToast } from '../lib/context';
@@ -11,6 +11,7 @@ import { discountText, lineAmount, lineDiscount } from '../lib/quote';
 import { NegotiatedNote, discountName } from '../components/QuoteEditor';
 import PdfPreview from '../components/PdfPreview';
 import QuoteLinesModal from '../components/QuoteLinesModal';
+import WhatsAppSend, { whatsappReady } from '../components/WhatsAppSend';
 import { Badge, Button, Card, EmptyState, Input, Modal, Notice, Spinner, TextArea, Toggle, cx } from '../components/ui';
 
 // The quotation studio (#/quote/<lead id>): the words of a lead's quotation on the left, the PDF
@@ -311,7 +312,10 @@ export default function QuotationStudio({ id }) {
   const actions = (
     <div className="qs-actions">
       {status === 'approved' ? (
-        <Button icon={Download} loading={busy === 'download-latest'} onClick={() => download()}>Download PDF</Button>
+        <>
+          {canEdit && whatsappReady(business, permissions) && <Button variant="secondary" icon={MessageCircle} onClick={() => setDialog('whatsapp')}>Send on WhatsApp</Button>}
+          <Button icon={Download} loading={busy === 'download-latest'} onClick={() => download()}>Download PDF</Button>
+        </>
       ) : (
         <Button variant="secondary" icon={Lock} disabled title="The PDF can be downloaded once the quotation is approved">Download PDF</Button>
       )}
@@ -401,6 +405,7 @@ export default function QuotationStudio({ id }) {
         </div>
       </div>
 
+      {dialog === 'whatsapp' && <WhatsAppSend lead={lead} purpose="quotation" onClose={() => setDialog('')} onSent={(result) => { apply(result, { keepFields: true }); bumpData(); }} />}
       {dialog === 'lines' && <QuoteLinesModal lead={lead} onClose={() => setDialog('')} onSaved={(next) => { setLead(next); bumpData(); }} />}
       {dialog === 'submit' && (
         <NoteDialog title={`Send ${number} for approval?`} subtitle="The Business Admin checks it and approves it, or sends it back with a note. You can download it once it’s approved."
