@@ -22,6 +22,7 @@ import LeadComposer from './pages/LeadComposer';
 import PlatformOverview from './pages/admin/PlatformOverview';
 import Businesses from './pages/admin/Businesses';
 import PlatformSettings from './pages/admin/PlatformSettings';
+import DeletedLeads from './pages/admin/DeletedLeads';
 
 const DEFAULT_PLATFORM = { appName: 'LeadFlow', accent: 'ember' };
 const readCached = (key, fallback) => {
@@ -171,7 +172,7 @@ function Root() {
   const titles = {
     dashboard: 'Dashboard', leads: 'Leads', followups: 'Follow-ups', customers: 'Customers', catalog: catalogNavLabel(business),
     team: 'Team', reports: 'Reports', settings: 'Settings', quotations: 'Quotations', quote: 'Quotation', 'quotation-design': 'Quotation design',
-    admin: route.id === 'businesses' ? 'Businesses' : route.id === 'settings' ? 'Platform settings' : 'Platform overview',
+    admin: { businesses: 'Businesses', settings: 'Platform settings', 'deleted-leads': 'Deleted leads' }[route.id] || 'Platform overview',
   };
   const title = titles[route.page] || '';
   useEffect(() => { document.title = title ? `${title} · ${platform.appName}` : platform.appName; }, [title, platform.appName]);
@@ -185,6 +186,7 @@ function Root() {
       if (!isSuper) return <Blocked icon={Lock} title="Super Admin only" text="This part of the app is for the platform owner." />;
       if (route.id === 'businesses') return <Businesses />;
       if (route.id === 'settings') return <PlatformSettings />;
+      if (route.id === 'deleted-leads') return <DeletedLeads />;
       return <PlatformOverview />;
     }
     if (!business) {

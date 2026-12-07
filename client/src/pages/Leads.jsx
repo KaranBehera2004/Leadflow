@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Kanban, List, Plus, Search, Target, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Kanban, List, Plus, Search, Target, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useToast } from '../lib/context';
 import {
@@ -8,9 +8,9 @@ import {
 import { PRIORITIES } from '../lib/meta';
 import { navigate } from '../lib/router';
 import {
-  Avatar, Badge, Button, EmptyState, Notice, PageHeader, PriorityBadge, Segmented, Spinner, StagePill, Tabs, cx,
+  Avatar, Badge, Button, EmptyState, IconButton, Notice, PageHeader, PriorityBadge, Segmented, Spinner, StagePill, Tabs, cx,
 } from '../components/ui';
-import LeadDetail, { TypeBadge } from './LeadDetail';
+import LeadDetail, { DeleteLeadModal, TypeBadge, mayDeleteLead } from './LeadDetail';
 
 const PAGE_SIZE = 25;
 const BLANK = { type: '', status: 'open', stage: '', priority: '', source: '', assignedTo: '', follow: '', product: '', q: '', sort: 'updated' };
@@ -39,7 +39,7 @@ function FollowCell({ lead }) {
   return <span className={cx('follow-cell', state)}>{followUpText(lead.nextFollowUpAt)}</span>;
 }
 
-function LeadRow({ lead, stage }) {
+function LeadRow({ lead, stage, onDelete }) {
   const products = productsOf(lead);
   return (
     <tr className="click-row" onClick={() => navigate(`/leads/${lead._id}`)}>
@@ -68,6 +68,9 @@ function LeadRow({ lead, stage }) {
       <td><FollowCell lead={lead} /></td>
       <td>{lead.assignedTo ? <span className="person-cell"><Avatar name={personName(lead.assignedTo)} size="xs" />{lead.assignedTo.firstName}</span> : <span className="muted">Unassigned</span>}</td>
       <td className="muted nowrap" title={new Date(lead.updatedAt).toLocaleString('en-IN')}>{relative(lead.updatedAt)}</td>
+      <td className="lead-actions">
+        {onDelete && <IconButton icon={Trash2} size="sm" tone="danger" label={`Delete ${leadNo(lead.number)}`} onClick={(event) => { event.stopPropagation(); onDelete(lead); }} />}
+      </td>
     </tr>
   );
 }
@@ -134,6 +137,7 @@ export default function Leads() {
   const [error, setError] = useState('');
   const [members, setMembers] = useState([]);
   const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState(null);
   const q = useDebounced(filters.q, 300);
   const queryKey = JSON.stringify(route.query);
 
@@ -290,11 +294,13 @@ export default function Leads() {
             <table className="data-table leads-table">
               <thead>
                 <tr>
-                  <th>Lead</th><th>Customer</th><th>Stage</th><th className="num">Value</th><th>Next follow-up</th><th>Owner</th><th>Updated</th>
+                  <th>Lead</th><th>Customer</th><th>Stage</th><th className="num">Value</th><th>Next follow-up</th><th>Owner</th><th>Updated</th><th aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
-                {data.leads.map((lead) => <LeadRow key={lead._id} lead={lead} stage={stageOf(lead.stage)} />)}
+                {data.leads.map((lead) => (
+                  <LeadRow key={lead._id} lead={lead} stage={stageOf(lead.stage)} onDelete={mayDeleteLead(user, permissions, lead) ? setDeleting : null} />
+                ))}
               </tbody>
             </table>
           </div>
@@ -318,6 +324,7 @@ export default function Leads() {
       )}
 
       {route.page === 'leads' && route.id && <LeadDetail id={route.id} onClose={() => navigate('/leads')} onChanged={bumpData} />}
+      {deleting && <DeleteLeadModal lead={deleting} onClose={() => setDeleting(null)} onDeleted={bumpData} />}
     </div>
   );
 }

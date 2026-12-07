@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { LOGGABLE_ACTIVITY_TYPES, PRIORITIES } from '../config/defaults.js';
 import { protect, workspace } from '../middleware/auth.js';
 import {
-  canDeleteLeads, canEditLead, canEditPrices, canExport, canSeeCustomer, canSeeLead, isManager, leadScope,
+  canDeleteLead, canDeleteLeads, canEditLead, canEditPrices, canExport, canSeeCustomer, canSeeLead, isManager, leadScope,
 } from '../lib/access.js';
 import { createCustomer, resolveOwner } from '../lib/customers.js';
 import {
@@ -503,11 +503,18 @@ router.post('/:id/activities', wrap(async (req, res) => {
   return res.status(201).json({ lead, canEdit: true });
 }));
 
+// Deleting hides the lead from everyone in the business (lists, quotations, follow-ups, reports) and
+// keeps it for the Super Admin, who can restore it or delete it permanently (routes/deletedLeads.js).
 router.delete('/:id', wrap(async (req, res) => {
-  if (!canDeleteLeads(req)) throw forbidden('Only the Business Admin can delete leads.');
+  if (!canDeleteLeads(req)) throw forbidden('Only the Business Admin can delete leads in this business.');
   if (!isId(req.params.id)) throw notFound('Lead not found.');
-  const lead = await Lead.findOneAndDelete({ _id: req.params.id, business: req.business._id });
-  if (!lead) throw notFound('Lead not found.');
+  const lead = await Lead.findOne({ _id: req.params.id, business: req.business._id });
+  if (!lead || !canSeeLead(req, lead)) throw notFound('Lead not found.');
+  if (!canDeleteLead(req, lead)) throw forbidden('You can delete only your own leads.');
+  const reason = str(req.body?.reason, 300);
+  Object.assign(lead, { deletedAt: new Date(), deletedBy: req.user._id, deleteReason: reason });
+  lead.activities.push({ type: 'system', text: `Lead deleted${reason ? ` — ${reason}` : ''}`, actor: req.user._id });
+  await lead.save();
   return res.status(204).send();
 }));
 

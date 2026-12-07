@@ -138,9 +138,27 @@ const leadSchema = new mongoose.Schema({
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   tags: [{ type: String, trim: true, lowercase: true }],
   activities: { type: [activitySchema], default: [] },
+  // Deleted by someone in the business: hidden everywhere, kept for the Super Admin, who can restore
+  // it or delete it permanently (routes/deletedLeads.js).
+  deletedAt: { type: Date, default: null },
+  deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  deleteReason: { type: String, trim: true, maxlength: 300, default: '' },
 }, { timestamps: true });
 
+// Every lead query leaves out deleted leads, unless it names `deletedAt` itself (at the top of its
+// filter, or of the first $match of an aggregate), as the Super Admin's deleted-leads screen does.
+// Deleting queries are not filtered, so removing leads for good never leaves deleted ones behind.
+const HIDE_DELETED = ['find', 'findOne', 'findOneAndUpdate', 'countDocuments', 'distinct', 'updateOne', 'updateMany', 'replaceOne'];
+leadSchema.pre(HIDE_DELETED, function hideDeleted() {
+  if (!Object.hasOwn(this.getFilter(), 'deletedAt')) this.where({ deletedAt: null });
+});
+leadSchema.pre('aggregate', function hideDeletedInAggregate() {
+  const first = this.pipeline()[0]?.$match;
+  if (!first || !Object.hasOwn(first, 'deletedAt')) this.pipeline().unshift({ $match: { deletedAt: null } });
+});
+
 leadSchema.index({ business: 1, number: 1 }, { unique: true });
+leadSchema.index({ deletedAt: -1 }, { partialFilterExpression: { deletedAt: { $type: 'date' } } });
 leadSchema.index({ business: 1, status: 1, stage: 1, updatedAt: -1 });
 leadSchema.index({ business: 1, assignedTo: 1, updatedAt: -1 });
 leadSchema.index({ business: 1, nextFollowUpAt: 1 });

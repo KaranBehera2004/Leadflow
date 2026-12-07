@@ -55,7 +55,7 @@ function platformView(platform) {
 router.get('/', wrap(async (req, res) => {
   const platform = await getPlatform();
   const [businesses, users, leads, customers, products] = await Promise.all([
-    Business.estimatedDocumentCount(), User.estimatedDocumentCount(), Lead.estimatedDocumentCount(),
+    Business.estimatedDocumentCount(), User.estimatedDocumentCount(), Lead.countDocuments(),
     Customer.estimatedDocumentCount(), Product.estimatedDocumentCount(),
   ]);
   return res.json({

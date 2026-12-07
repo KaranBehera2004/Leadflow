@@ -13,6 +13,24 @@ const stageSchema = new mongoose.Schema({
   isWon: { type: Boolean, default: false },
 }, { _id: false });
 
+// The business's JustConnect WhatsApp account (Settings → WhatsApp): an API key made there, kept
+// encrypted, and the number messages go from. `numbers` are the ones the key may use, as last checked.
+const whatsappNumberSchema = new mongoose.Schema({
+  id: { type: String, required: true },
+  phone: { type: String, default: '' },
+  name: { type: String, default: '' },
+}, { _id: false });
+
+const whatsappSchema = new mongoose.Schema({
+  apiKey: { type: String, default: '' },
+  keyPrefix: { type: String, default: '' },
+  account: { type: String, default: '' },
+  numbers: { type: [whatsappNumberSchema], default: [] },
+  numberId: { type: String, default: '' },
+  connectedAt: { type: Date, default: null },
+  connectedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+}, { _id: false });
+
 export const addressSchema = new mongoose.Schema({
   line1: { type: String, trim: true, default: '' },
   line2: { type: String, trim: true, default: '' },
@@ -104,6 +122,7 @@ const businessSchema = new mongoose.Schema({
     lead: { type: Number, default: 0 },
     quotation: { type: Number, default: 0 },
   },
+  whatsapp: { type: whatsappSchema, default: null },
 }, { timestamps: true });
 
 businessSchema.set('toJSON', { virtuals: true, versionKey: false });

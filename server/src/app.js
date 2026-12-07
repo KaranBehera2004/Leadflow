@@ -10,12 +10,14 @@ import businessRoutes from './routes/businesses.js';
 import catalogRoutes from './routes/catalog.js';
 import customerRoutes from './routes/customers.js';
 import dashboardRoutes from './routes/dashboard.js';
+import deletedLeadRoutes from './routes/deletedLeads.js';
 import gstRoutes from './routes/gst.js';
 import leadRoutes from './routes/leads.js';
 import platformRoutes from './routes/platform.js';
 import quotationRoutes from './routes/quotations.js';
 import settingsRoutes from './routes/settings.js';
 import userRoutes from './routes/users.js';
+import whatsappRoutes, { sharedRoutes } from './routes/whatsapp.js';
 
 dotenv.config();
 const app = express();
@@ -42,6 +44,10 @@ app.use('/api/v1/catalog', catalogRoutes);
 app.use('/api/v1/customers', customerRoutes);
 app.use('/api/v1/gst', gstRoutes);
 app.use('/api/v1/leads', leadRoutes);
+app.use('/api/v1/deleted-leads', deletedLeadRoutes);
+app.use('/api/v1/whatsapp', whatsappRoutes);
+// Links that work without signing in (an approved quotation's PDF, for WhatsApp to fetch).
+app.use('/api/v1/shared', sharedRoutes);
 app.use('/api/v1/quotations', quotationRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
 app.use(notFound);

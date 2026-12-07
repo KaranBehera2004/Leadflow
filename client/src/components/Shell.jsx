@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3, Building, Building2, CalendarClock, Check, ChevronDown, ChevronRight, ChevronsUpDown, FileText, Gauge, KeyRound, LayoutDashboard,
-  LayoutGrid, LogOut, Menu as MenuIcon, Plus, Search, Settings2, SlidersHorizontal, Target, UserRound, UsersRound, X,
+  LayoutGrid, LogOut, Menu as MenuIcon, Plus, Search, Settings2, SlidersHorizontal, Target, Trash2, UserRound, UsersRound, X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useToast } from '../lib/context';
@@ -39,6 +39,7 @@ export function useNavigation() {
     const platform = isSuper ? [
       { to: '/admin', label: 'Overview', icon: Gauge, exact: true },
       { to: '/admin/businesses', label: 'Businesses', icon: Building },
+      { to: '/admin/deleted-leads', label: 'Deleted leads', icon: Trash2 },
       { to: '/admin/settings', label: 'Platform settings', icon: SlidersHorizontal },
     ] : [];
     return { workspace, platform };
@@ -65,13 +66,28 @@ function useQuotationCount() {
   return on ? { count, approver } : { count: 0, approver };
 }
 
+// Leads waiting in Deleted leads, for the Super Admin's sidebar.
+function useDeletedLeadCount(isSuper) {
+  const { dataVersion } = useApp();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!isSuper) return undefined;
+    let cancelled = false;
+    const load = () => api.deletedLeads.count().then((result) => { if (!cancelled) setCount(result.count); }).catch(() => {});
+    load();
+    const timer = setInterval(load, 60000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [isSuper, dataVersion]);
+  return isSuper ? count : 0;
+}
+
 function NavLink({ item, path, onNavigate, badge }) {
   const active = item.exact ? path === item.to : path === item.to || path.startsWith(`${item.to}/`) || item.also?.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
   return (
     <a href={`#${item.to}`} className={cx('nav-link', active && 'active')} aria-current={active ? 'page' : undefined} onClick={onNavigate}>
       <item.icon size={18} strokeWidth={active ? 2.3 : 2} />
       <span>{item.label}</span>
-      {badge?.count > 0 && <em className="nav-badge" title={badge.title}>{badge.count}</em>}
+      {badge?.count > 0 && <em className={cx('nav-badge', badge.tone && `nav-badge-${badge.tone}`)} title={badge.title}>{badge.count}</em>}
       {item.off && <em className="nav-off" title="Switched off for this business">off</em>}
     </a>
   );
@@ -137,9 +153,12 @@ export function Sidebar({ open, onClose, path }) {
   const nav = useNavigation();
   const quotations = useQuotationCount();
   const isSuper = user.role === 'super_admin';
-  const badgeFor = (item) => (item.to === '/quotations'
-    ? { count: quotations.count, title: quotations.approver ? `${quotations.count} waiting for your approval` : `${quotations.count} sent back for changes` }
-    : null);
+  const deleted = useDeletedLeadCount(isSuper);
+  const badgeFor = (item) => {
+    if (item.to === '/quotations') return { count: quotations.count, title: quotations.approver ? `${quotations.count} waiting for your approval` : `${quotations.count} sent back for changes` };
+    if (item.to === '/admin/deleted-leads') return { count: deleted, title: `${deleted} deleted lead${deleted === 1 ? '' : 's'} to restore or delete permanently`, tone: 'quiet' };
+    return null;
+  };
   return (
     <>
       <div className={cx('nav-scrim', open && 'show')} onClick={onClose} aria-hidden="true" />
@@ -163,7 +182,7 @@ export function Sidebar({ open, onClose, path }) {
           {nav.platform.length > 0 && (
             <div className="nav-group">
               <p className="nav-label">Platform</p>
-              {nav.platform.map((item) => <NavLink key={item.to} item={item} path={path} onNavigate={onClose} />)}
+              {nav.platform.map((item) => <NavLink key={item.to} item={item} path={path} onNavigate={onClose} badge={badgeFor(item)} />)}
             </div>
           )}
           {nav.workspace.length > 0 && (

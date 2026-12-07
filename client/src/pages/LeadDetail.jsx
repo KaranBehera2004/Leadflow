@@ -14,6 +14,7 @@ import { navigate } from '../lib/router';
 import { ActivityComposer, FollowUpPicker, Timeline } from '../components/Activity';
 import { CatalogBrowser } from '../components/Catalog';
 import { QuoteEditor, customLine, discountDraft, discountPayload, itemsPayload, quoteFor } from '../components/QuoteEditor';
+import WhatsAppSend, { whatsappReady } from '../components/WhatsAppSend';
 import {
   Badge, Button, Card, Drawer, EmptyState, IconButton, Input, Menu, Modal, Notice, PriorityBadge, Spinner, StatusBadge, Tabs, TextArea, cx,
 } from '../components/ui';
@@ -38,7 +39,7 @@ const pastDemo = (stages, lead) => {
 };
 
 /** The lead's quotation: its number, where it is, and the way into it. */
-function QuotationCard({ lead, canEdit, compact = false }) {
+function QuotationCard({ lead, canEdit, compact = false, onWhatsApp }) {
   const { business, permissions } = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -77,6 +78,7 @@ function QuotationCard({ lead, canEdit, compact = false }) {
       </div>
       <div className="qcard-actions">
         {quotation.status === 'approved' && <Button variant="secondary" icon={Download} loading={busy} onClick={download}>PDF</Button>}
+        {quotation.status === 'approved' && onWhatsApp && <Button variant="secondary" icon={MessageCircle} onClick={onWhatsApp}>WhatsApp</Button>}
         <Button variant={quotation.status === 'approved' ? 'ghost' : 'primary'} iconRight={ArrowRight} onClick={() => openQuotation(lead._id)}>
           {quotation.status === 'pending' && permissions.canApproveQuotations ? 'Review' : 'Open'}
         </Button>
@@ -129,6 +131,47 @@ function LostModal({ reasons, onClose, onSubmit }) {
         ))}
       </div>
       {reason === '__other' && <Input label="Reason" value={other} onChange={(event) => setOther(event.target.value)} placeholder="Why was it lost?" autoFocus />}
+    </Modal>
+  );
+}
+
+/** Whether this person may delete the lead: what the server allows (routes/leads.js DELETE). */
+export function mayDeleteLead(user, permissions, lead) {
+  if (!permissions?.canDeleteLeads) return false;
+  if (user.role !== 'agent') return true;
+  const mine = (person) => String(person?._id || person || '') === String(user._id);
+  return mine(lead.assignedTo) || mine(lead.createdBy);
+}
+
+// Deleting takes the lead out of the business for everyone; the Super Admin keeps it under Deleted
+// leads, to restore it or delete it permanently.
+export function DeleteLeadModal({ lead, onClose, onDeleted }) {
+  const { user, business } = useApp();
+  const toast = useToast();
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const isSuper = user.role === 'super_admin';
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await api.leads.remove(lead._id, reason.trim());
+      toast(isSuper ? `${leadNo(lead.number)} deleted. You can restore it from Deleted leads.` : `${leadNo(lead.number)} deleted`);
+      onClose();
+      onDeleted?.();
+    } catch (err) {
+      toast(err.message, 'error');
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={`Delete ${leadNo(lead.number)}?`} subtitle={lead.title} size="sm" onClose={onClose}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" icon={Trash2} onClick={submit} loading={busy}>Delete lead</Button></>}>
+      <p className="delete-note">
+        It disappears from leads, quotations, follow-ups and reports for everyone in {business.name}.
+        {isSuper ? ' You can restore it from Deleted leads.' : ' Only the Super Admin can restore it.'}
+      </p>
+      <TextArea label="Reason" hint="Optional. The Super Admin sees it with the deleted lead." value={reason} rows={2} maxLength={300}
+        placeholder="e.g. Duplicate of another lead" onChange={(event) => setReason(event.target.value)} />
     </Modal>
   );
 }
@@ -232,7 +275,7 @@ function CustomerCard({ customer, linkable }) {
   );
 }
 
-function QuotePanel({ lead, canEdit, onSave }) {
+function QuotePanel({ lead, canEdit, onSave, onWhatsApp }) {
   const { business, permissions } = useApp();
   const [draft, setDraft] = useState(null);
   const [discount, setDiscount] = useState(null);
@@ -298,7 +341,7 @@ function QuotePanel({ lead, canEdit, onSave }) {
   if (!lead.items.length) {
     return (
       <div className="quote-panel">
-        <QuotationCard lead={lead} canEdit={canEdit} />
+        <QuotationCard lead={lead} canEdit={canEdit} onWhatsApp={onWhatsApp} />
         <EmptyState icon={FileText} title="No quote lines yet"
           text={lead.type === 'catalog' ? 'Pick plans from the catalog to build the quote.' : 'Add catalog plans or your own lines to send a quotation.'}
           action={canEdit && <Button icon={Plus} onClick={start}>Add quote lines</Button>} />
@@ -307,7 +350,7 @@ function QuotePanel({ lead, canEdit, onSave }) {
   }
   return (
     <div className="quote-panel">
-      <QuotationCard lead={lead} canEdit={canEdit} />
+      <QuotationCard lead={lead} canEdit={canEdit} onWhatsApp={onWhatsApp} />
       <QuoteEditor readOnly items={lead.items} gstRate={gstRate} discount={lead.discount} />
       <div className="quote-actions">
         <span className="muted">The quotation PDF uses these lines.</span>
@@ -386,20 +429,11 @@ export default function LeadDetail({ id, onClose, onChanged }) {
     if (ok && stage.key === 'quotation' && !lead.quotation && (business.features.catalog || permissions.role === 'super_admin')) openQuotation(id);
   };
 
-  const remove = async () => {
-    const ok = await confirm({ title: `Delete ${leadNo(lead.number)}?`, message: 'The lead, its quote and its activity will be deleted for everyone. This cannot be undone.', confirmLabel: 'Delete lead', danger: true });
-    if (!ok) return;
-    try {
-      await api.leads.remove(id);
-      toast('Lead deleted');
-      onChanged?.();
-      onClose();
-    } catch (err) {
-      toast(err.message, 'error');
-    }
-  };
-
   const owner = useMemo(() => lead?.assignedTo, [lead]);
+  // WhatsApp through the connected number (Settings → WhatsApp), for whoever may change the lead.
+  const canWhatsApp = Boolean(lead && canEdit && whatsappReady(business, permissions));
+  const sendQuotation = canWhatsApp ? () => setDialog('whatsapp-quotation') : undefined;
+  const whatsappSent = (result) => { setLead(result.lead); setCanEdit(result.canEdit); onChanged?.(); };
   const header = lead && (
     <div className="ld-head">
       <div className="ld-head-top">
@@ -413,13 +447,14 @@ export default function LeadDetail({ id, onClose, onChanged }) {
               {lead.quotation ? `${quotationNumber(business, lead.quotation)} · ${QUOTATION_STATUS[lead.quotation.status].short || QUOTATION_STATUS[lead.quotation.status].label}` : 'Create quotation'}
             </Button>
           )}
+          {canWhatsApp && <Button variant="secondary" size="sm" icon={MessageCircle} onClick={() => setDialog('whatsapp')}>WhatsApp</Button>}
           <Menu label="Lead actions" items={[
             canEdit && { label: 'Edit details', icon: Pencil, onClick: () => setDialog('edit') },
             lead.quotation && { label: 'Open quotation', icon: FileText, onClick: () => openQuotation(lead._id) },
             canEdit && lead.status === 'open' && { label: 'Mark as lost', icon: XCircle, onClick: () => setDialog('lost') },
             canEdit && lead.status !== 'open' && { label: 'Reopen lead', icon: RotateCcw, onClick: () => save({ status: 'open' }, 'Lead reopened') },
-            permissions.canDeleteLeads && { divider: true },
-            permissions.canDeleteLeads && { label: 'Delete lead', icon: Trash2, danger: true, onClick: remove },
+            mayDeleteLead(user, permissions, lead) && { divider: true },
+            mayDeleteLead(user, permissions, lead) && { label: 'Delete lead', icon: Trash2, danger: true, onClick: () => setDialog('delete') },
           ].filter(Boolean)} />
           <IconButton icon={X} label="Close" onClick={onClose} />
         </div>
@@ -485,7 +520,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
                   </div>
                 )}
               </Card>
-              {(lead.quotation || (lead.status === 'open' && pastDemo(stages, lead))) && <QuotationCard lead={lead} canEdit={canEdit} compact />}
+              {(lead.quotation || (lead.status === 'open' && pastDemo(stages, lead))) && <QuotationCard lead={lead} canEdit={canEdit} compact onWhatsApp={sendQuotation} />}
               <FollowUpCard key={`${lead.nextFollowUpAt}-${lead.status}`} lead={lead} canEdit={canEdit} onSave={save} />
               <Card title="Recent activity" actions={<button type="button" className="link-btn" onClick={() => setTab('activity')}>{canEdit ? 'Log activity' : 'All activity'}</button>}>
                 <Timeline activities={lead.activities} limit={4} />
@@ -538,7 +573,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
           </div>
         )}
 
-        {tab === 'quote' && <QuotePanel lead={lead} canEdit={canEdit} onSave={save} />}
+        {tab === 'quote' && <QuotePanel lead={lead} canEdit={canEdit} onSave={save} onWhatsApp={sendQuotation} />}
 
         {tab === 'activity' && (
           <div className="ld-activity">
@@ -564,6 +599,9 @@ export default function LeadDetail({ id, onClose, onChanged }) {
         <LostModal reasons={business.lostReasons || []} onClose={() => setDialog('')} onSubmit={(lostReason) => save({ status: 'lost', lostReason }, 'Lead marked as lost')} />
       )}
       {dialog === 'edit' && lead && <EditLeadModal lead={lead} onClose={() => setDialog('')} onSave={save} />}
+      {dialog === 'whatsapp' && lead && <WhatsAppSend lead={lead} onClose={() => setDialog('')} onSent={whatsappSent} />}
+      {dialog === 'whatsapp-quotation' && lead && <WhatsAppSend lead={lead} purpose="quotation" onClose={() => setDialog('')} onSent={whatsappSent} />}
+      {dialog === 'delete' && lead && <DeleteLeadModal lead={lead} onClose={() => setDialog('')} onDeleted={() => { onChanged?.(); onClose(); }} />}
     </Drawer>
   );
 }

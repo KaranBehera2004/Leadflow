@@ -61,7 +61,11 @@ export function quotationNeedsApproval(req) {
 
 export const canEditPrices = (req) => isManager(req.user) || req.business?.rules?.agentsEditPrices !== false;
 export const canExport = (req) => isSuper(req.user) || (req.business?.features?.export === true && (isManager(req.user) || rule(req, 'agentsExport')));
-export const canDeleteLeads = (req) => isOwner(req.user) || (req.user.role === 'admin' && rule(req, 'adminsDeleteLeads'));
+// Deleting a lead hides it from the business and hands it to the Super Admin (Deleted leads). The
+// Business Admin may delete any lead; Admins any lead and Agents their own, unless the Business Admin
+// has switched that off (rule teamDeletesLeads).
+export const canDeleteLeads = (req) => isOwner(req.user) || req.business?.rules?.teamDeletesLeads !== false;
+export const canDeleteLead = (req, lead) => canDeleteLeads(req) && canEditLead(req, lead);
 
 // What the signed-in person may do here, so the screens can hide what the server would refuse.
 export function permissionsFor(req) {

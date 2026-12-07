@@ -1,13 +1,15 @@
-import { useState } from 'react';
-import { ArrowRight, BadgeCheck, Building2, FileText, KeyRound, ListChecks, Package, Palette, SlidersHorizontal, Workflow } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  ArrowRight, BadgeCheck, Building2, FileText, KeyRound, ListChecks, MessageCircle, Package, Palette, RefreshCw, SlidersHorizontal, Unplug, Workflow,
+} from 'lucide-react';
 import { api } from '../lib/api';
-import { useApp, useToast } from '../lib/context';
-import { count } from '../lib/format';
+import { useApp, useConfirm, useToast } from '../lib/context';
+import { count, dateLong } from '../lib/format';
 import { INDIAN_STATES, cleanGstin, inspectGstin } from '../lib/gstin';
 import { FEATURES, RULES, SUBSCRIPTION_LABELS } from '../lib/meta';
 import { navigate } from '../lib/router';
 import { ListEditor, StageEditor, SwitchList, stagesPayload } from '../components/editors';
-import { Badge, Button, Card, Input, Notice, PageHeader, Select, cx } from '../components/ui';
+import { Badge, Button, Card, Input, Notice, PageHeader, Select, Spinner, cx } from '../components/ui';
 
 const SECTIONS = [
   { id: 'profile', label: 'Business profile', icon: Building2 },
@@ -16,6 +18,7 @@ const SECTIONS = [
   { id: 'catalog', label: 'Catalog & quotations', icon: FileText },
   { id: 'quotation-design', label: 'Quotation design', icon: Palette, href: '#/quotation-design' },
   { id: 'access', label: 'Access rules', icon: KeyRound },
+  { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
   { id: 'plan', label: 'Plan & features', icon: Package },
 ];
 
@@ -197,6 +200,115 @@ function AccessSection({ business }) {
   );
 }
 
+const KEY_SHAPE = /^wk_[a-f0-9]{48}$/;
+const plusPhone = (phone) => (phone ? (String(phone).startsWith('+') ? phone : `+${phone}`) : '');
+
+function KeyForm({ busy, onConnect, label = 'Connect', onCancel }) {
+  const [key, setKey] = useState('');
+  const clean = key.trim();
+  return (
+    <form className="wa-key-form" onSubmit={(event) => { event.preventDefault(); if (KEY_SHAPE.test(clean)) onConnect(clean); }}>
+      <Input label="API key" type="password" autoComplete="off" spellCheck={false} placeholder="wk_…" value={key} onChange={(event) => setKey(event.target.value)}
+        hint="Kept encrypted. Nobody can see it again after you connect." error={clean && !KEY_SHAPE.test(clean) ? 'Paste the whole key: it starts with wk_ and is 51 characters long.' : ''} />
+      <div className="wa-key-actions">
+        {onCancel && <Button variant="secondary" onClick={onCancel}>Cancel</Button>}
+        <Button type="submit" icon={MessageCircle} loading={busy} disabled={!KEY_SHAPE.test(clean)}>{label}</Button>
+      </div>
+    </form>
+  );
+}
+
+function WhatsAppSection({ business }) {
+  const { permissions, refreshWorkspace } = useApp();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [connection, setConnection] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [replacing, setReplacing] = useState(false);
+  const featureOn = Boolean(business.features?.whatsapp || permissions.role === 'super_admin');
+
+  useEffect(() => {
+    if (!featureOn) return;
+    api.whatsapp.get().then((result) => setConnection(result.connection)).catch((err) => setLoadError(err.message));
+  }, [featureOn]);
+
+  const run = async (name, call, message) => {
+    setBusy(name);
+    setError('');
+    try {
+      const result = await call();
+      setConnection(result.connection);
+      setReplacing(false);
+      await refreshWorkspace();
+      if (message) toast(message);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  if (!featureOn) {
+    return (
+      <Card title="WhatsApp">
+        <Notice icon={MessageCircle} title="WhatsApp is switched off for this business">Ask your Super Admin to turn it on.</Notice>
+      </Card>
+    );
+  }
+  if (loadError) return <Card title="WhatsApp"><Notice tone="danger" title="Could not load the WhatsApp connection">{loadError}</Notice></Card>;
+  if (!connection) return <Card title="WhatsApp"><Spinner /></Card>;
+
+  if (!connection.connected) {
+    return (
+      <Card title="Connect WhatsApp" subtitle="Send messages and approved quotations to customers from your JustConnect WhatsApp number. Their replies arrive in the WhatsApp app’s Inbox.">
+        <ol className="steps">
+          <li>Open the <strong>JustConnect WhatsApp</strong> app and go to <strong>Integrations → API keys</strong>.</li>
+          <li>Make a key with <strong>Add and update customers</strong>, <strong>Read templates</strong> and <strong>Send messages</strong> ticked. Pick the number to send from.</li>
+          <li>Copy the key (it starts with <strong>wk_</strong>) and paste it here.</li>
+        </ol>
+        <KeyForm busy={busy === 'connect'} onConnect={(apiKey) => run('connect', () => api.whatsapp.connect(apiKey), 'WhatsApp connected')} />
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </Card>
+    );
+  }
+
+  const disconnect = async () => {
+    if (await confirm({ title: 'Disconnect WhatsApp?', message: 'Nobody can send WhatsApp messages from LeadFlow until it is connected again. Chats already sent stay in the WhatsApp app.', confirmLabel: 'Disconnect', danger: true })) {
+      await run('disconnect', api.whatsapp.disconnect, 'WhatsApp disconnected');
+    }
+  };
+  const numberOptions = connection.numbers.map((number) => ({ value: number.id, label: [number.name, plusPhone(number.phone)].filter(Boolean).join(' · ') }));
+  return (
+    <>
+      <Card title="WhatsApp" subtitle="Messages from LeadFlow go from the number below. Customers’ replies arrive in the WhatsApp app’s Inbox." actions={<Badge tone="success" dot>Connected</Badge>}>
+        <div className="mini-stats wa-stats">
+          <div><span>WhatsApp account</span><strong>{connection.account || '—'}</strong></div>
+          <div><span>Key</span><strong className="mono">{connection.keyPrefix}…</strong></div>
+          <div><span>Connected</span><strong>{dateLong(connection.connectedAt)}</strong>{connection.connectedBy && <small>by {connection.connectedBy}</small>}</div>
+        </div>
+        <Select label="Send from" value={connection.numberId} options={numberOptions} disabled={busy === 'number' || numberOptions.length < 2}
+          hint={numberOptions.length < 2 ? 'This key may use one number. To use another, make a key for it in the WhatsApp app.' : 'Every message from LeadFlow goes from this number.'}
+          onChange={(event) => run('number', () => api.whatsapp.update({ numberId: event.target.value }), 'Send-from number saved')} />
+        {replacing && <KeyForm label="Use this key" busy={busy === 'connect'} onCancel={() => { setReplacing(false); setError(''); }} onConnect={(apiKey) => run('connect', () => api.whatsapp.connect(apiKey), 'New key connected')} />}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {!replacing && (
+          <div className="wa-key-actions">
+            <Button variant="ghost" icon={Unplug} loading={busy === 'disconnect'} onClick={disconnect}>Disconnect</Button>
+            <Button variant="secondary" icon={KeyRound} onClick={() => { setReplacing(true); setError(''); }}>Use a different key</Button>
+            <Button variant="secondary" icon={RefreshCw} loading={busy === 'check'} onClick={() => run('check', api.whatsapp.check, 'The key works')}>Test again</Button>
+          </div>
+        )}
+      </Card>
+      <Notice icon={MessageCircle} title="The 24-hour rule">
+        WhatsApp lets you send any message or a quotation PDF only within 24 hours after the customer last messaged your number. After that, only approved templates can go.
+        Make templates in the WhatsApp app → Templates; approved ones appear in LeadFlow by themselves. For quotations, use a template with a Document heading.
+      </Notice>
+    </>
+  );
+}
+
 function PlanSection({ business }) {
   return (
     <Card title="Plan & features" subtitle="Set by your Super Admin. Ask them to change these.">
@@ -222,7 +334,7 @@ function PlanSection({ business }) {
 export default function Settings() {
   const { business, route } = useApp();
   const section = SECTIONS.some((item) => item.id === route.id) ? route.id : 'profile';
-  const Section = { profile: ProfileSection, pipeline: PipelineSection, options: OptionsSection, catalog: CatalogSection, access: AccessSection, plan: PlanSection }[section];
+  const Section = { profile: ProfileSection, pipeline: PipelineSection, options: OptionsSection, catalog: CatalogSection, access: AccessSection, whatsapp: WhatsAppSection, plan: PlanSection }[section];
   return (
     <div className="settings-page">
       <PageHeader title="Settings" subtitle={`${business.name} · only the Business Admin can change these`} />
