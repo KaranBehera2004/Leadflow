@@ -13,12 +13,13 @@ import dashboardRoutes from './routes/dashboard.js';
 import gstRoutes from './routes/gst.js';
 import leadRoutes from './routes/leads.js';
 import platformRoutes from './routes/platform.js';
+import quotationRoutes from './routes/quotations.js';
 import settingsRoutes from './routes/settings.js';
 import userRoutes from './routes/users.js';
 
 dotenv.config();
 const app = express();
-const allowlist = (process.env.CLIENT_URL || 'http://localhost:5185').split(',').map((origin) => origin.trim()).filter(Boolean);
+const allowlist = (process.env.CLIENT_URL || 'https://leadflow-app-git-main-karanbehera844-7153.vercel.app').split(',').map((origin) => origin.trim()).filter(Boolean);
 
 app.set('trust proxy', 1);
 app.use(helmet());
@@ -41,6 +42,7 @@ app.use('/api/v1/catalog', catalogRoutes);
 app.use('/api/v1/customers', customerRoutes);
 app.use('/api/v1/gst', gstRoutes);
 app.use('/api/v1/leads', leadRoutes);
+app.use('/api/v1/quotations', quotationRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
 app.use(notFound);
 app.use(errorHandler);

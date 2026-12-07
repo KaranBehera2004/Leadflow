@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlarmClock, Building2, Check, ExternalLink, FileText, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, Printer,
+  AlarmClock, ArrowRight, Building2, Check, Download, ExternalLink, FilePen, FileText, Mail, MapPin, MessageCircle, Pencil, Phone, Plus,
   RotateCcw, Trash2, Trophy, X, XCircle,
 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -9,9 +9,11 @@ import {
   customerName, dateLong, dateTime, districtOf, followUpState, followUpText, fromInput, inr, leadNo, personName, relative, toInputDate,
 } from '../lib/format';
 import { PRIORITIES } from '../lib/meta';
+import { QUOTATION_STATUS, quotationNumber } from '../lib/quotation';
+import { navigate } from '../lib/router';
 import { ActivityComposer, FollowUpPicker, Timeline } from '../components/Activity';
 import { CatalogBrowser } from '../components/Catalog';
-import { QuoteEditor, customLine, itemsPayload, quoteFor } from '../components/QuoteEditor';
+import { QuoteEditor, customLine, discountDraft, discountPayload, itemsPayload, quoteFor } from '../components/QuoteEditor';
 import {
   Badge, Button, Card, Drawer, EmptyState, IconButton, Input, Menu, Modal, Notice, PriorityBadge, Spinner, StatusBadge, Tabs, TextArea, cx,
 } from '../components/ui';
@@ -24,7 +26,64 @@ export function TypeBadge({ type }) {
 }
 
 const waLink = (phone) => `https://wa.me/${String(phone || '').replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}`;
-export const openQuotation = (id) => window.open(`${window.location.pathname}#/quote/${id}`, '_blank', 'noopener');
+/** The lead's quotation studio (it starts the quotation when the lead has none). */
+export const openQuotation = (id) => navigate(`/quote/${id}`);
+
+/** Whether the lead is at the Demo stage or past it, i.e. ready to be quoted. */
+const pastDemo = (stages, lead) => {
+  const sorted = [...stages].sort((a, b) => a.order - b.order);
+  const demo = sorted.find((stage) => stage.key === 'demo');
+  const current = sorted.find((stage) => stage.key === lead.stage);
+  return Boolean(demo && current && current.order >= demo.order);
+};
+
+/** The lead's quotation: its number, where it is, and the way into it. */
+function QuotationCard({ lead, canEdit, compact = false }) {
+  const { business, permissions } = useApp();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const quotation = lead.quotation;
+  const canQuote = business.features.catalog || permissions.role === 'super_admin';
+  if (!canQuote) return null;
+  if (!quotation) {
+    if (!canEdit || lead.status === 'lost') return null;
+    return (
+      <div className={cx('qcard', 'is-new', compact && 'compact')}>
+        <span className="qcard-icon"><FilePen size={18} /></span>
+        <div className="qcard-text">
+          <strong>{pastDemo(business.pipelineStages, lead) ? 'Demo done? Prepare the quotation' : 'Quotation'}</strong>
+          <small>Build it from the quote lines, see the PDF as you write it{permissions.quotationNeedsApproval ? ', and send it for approval' : ''}.</small>
+        </div>
+        <Button icon={FilePen} onClick={() => openQuotation(lead._id)}>Create quotation</Button>
+      </div>
+    );
+  }
+  const status = QUOTATION_STATUS[quotation.status];
+  const download = async () => {
+    setBusy(true);
+    try { await api.quotations.download(lead._id); } catch (err) { toast(err.message, 'error'); } finally { setBusy(false); }
+  };
+  return (
+    <div className={cx('qcard', `is-${quotation.status}`, compact && 'compact')}>
+      <span className="qcard-icon"><status.icon size={18} /></span>
+      <div className="qcard-text">
+        <strong>{quotationNumber(business, quotation)} <Badge tone={status.tone} dot>{status.label}</Badge></strong>
+        <small>
+          {quotation.status === 'changes' && quotation.reviewNote ? `“${quotation.reviewNote}”`
+            : quotation.status === 'pending' ? `Sent ${relative(quotation.submittedAt)} by ${personName(quotation.submittedBy) || 'the team'}`
+              : quotation.status === 'approved' ? `Approved ${relative(quotation.reviewedAt)}${quotation.reviewedBy ? ` by ${personName(quotation.reviewedBy)}` : ''}`
+                : `Draft, last changed ${relative(quotation.updatedAt)}`}
+        </small>
+      </div>
+      <div className="qcard-actions">
+        {quotation.status === 'approved' && <Button variant="secondary" icon={Download} loading={busy} onClick={download}>PDF</Button>}
+        <Button variant={quotation.status === 'approved' ? 'ghost' : 'primary'} iconRight={ArrowRight} onClick={() => openQuotation(lead._id)}>
+          {quotation.status === 'pending' && permissions.canApproveQuotations ? 'Review' : 'Open'}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function StageRail({ stages, lead, canEdit, busy, onMove }) {
   const current = stages.findIndex((stage) => stage.key === lead.stage);
@@ -176,19 +235,24 @@ function CustomerCard({ customer, linkable }) {
 function QuotePanel({ lead, canEdit, onSave }) {
   const { business, permissions } = useApp();
   const [draft, setDraft] = useState(null);
+  const [discount, setDiscount] = useState(null);
   const [catalog, setCatalog] = useState(null);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const gstRate = lead.quote?.gstRate ?? business.catalogSettings?.gstRate ?? 18;
   const canQuote = business.features.catalog || permissions.role === 'super_admin';
 
-  const start = () => setDraft(lead.items.map((item) => ({
+  const start = () => {
+    setDiscount(discountDraft(lead.discount));
+    setDraft(toDraft(lead.items));
+  };
+  const toDraft = (items) => items.map((item) => ({
     ...item,
     key: item.kind === 'custom' ? `custom:${item._id}` : `${item.kind}:${item.product}:${item.planRef}`,
     product: item.product ? String(item.product) : item.product,
     price: item.price ?? '',
     listPrice: item.listPrice ?? null,
-  })));
+  }));
   const openCatalog = async () => {
     setPicking(true);
     if (!catalog) {
@@ -199,16 +263,22 @@ function QuotePanel({ lead, canEdit, onSave }) {
     const unnamed = draft.find((item) => item.kind === 'custom' && !String(item.name).trim());
     if (unnamed) { await onSave(null, 'Give every custom line a name.'); return; }
     setBusy(true);
-    const ok = await onSave({ items: itemsPayload(draft) }, draft.length ? 'Quote saved' : 'Quote cleared');
+    const ok = await onSave({ items: itemsPayload(draft), ...(permissions.canEditPrices ? { discount: draft.length ? discountPayload(discount) : null } : {}) }, draft.length ? 'Quote saved' : 'Quote cleared');
     setBusy(false);
     if (ok) setDraft(null);
   };
 
   if (draft) {
-    const total = quoteFor(draft, gstRate).total;
+    const total = quoteFor(draft, gstRate, discount).total;
     return (
       <div className="quote-panel">
+        {['pending', 'approved'].includes(lead.quotation?.status) && (
+          <Notice tone="warning" title="Saving new lines sends the quotation back to draft">
+            {lead.quotation.status === 'approved' ? 'It then needs approval again as its next revision; the approved one stays downloadable.' : 'It is waiting for approval and will need to be sent again.'}
+          </Notice>
+        )}
         <QuoteEditor items={draft} onChange={setDraft} gstRate={gstRate} canEditPrices={permissions.canEditPrices}
+          discount={discount} onDiscountChange={setDiscount}
           onAddProducts={canQuote ? openCatalog : undefined} onAddCustom={() => setDraft([...draft, customLine()])} />
         <div className="quote-actions">
           <span className="muted">New total {inr(total)}</span>
@@ -227,18 +297,21 @@ function QuotePanel({ lead, canEdit, onSave }) {
 
   if (!lead.items.length) {
     return (
-      <EmptyState icon={FileText} title="No quote yet"
-        text={lead.type === 'catalog' ? 'Pick plans from the catalog to build the quote.' : 'Add catalog plans or your own lines to send a quotation.'}
-        action={canEdit && <Button icon={Plus} onClick={start}>Build a quote</Button>} />
+      <div className="quote-panel">
+        <QuotationCard lead={lead} canEdit={canEdit} />
+        <EmptyState icon={FileText} title="No quote lines yet"
+          text={lead.type === 'catalog' ? 'Pick plans from the catalog to build the quote.' : 'Add catalog plans or your own lines to send a quotation.'}
+          action={canEdit && <Button icon={Plus} onClick={start}>Add quote lines</Button>} />
+      </div>
     );
   }
   return (
     <div className="quote-panel">
-      <QuoteEditor readOnly items={lead.items} gstRate={gstRate} />
+      <QuotationCard lead={lead} canEdit={canEdit} />
+      <QuoteEditor readOnly items={lead.items} gstRate={gstRate} discount={lead.discount} />
       <div className="quote-actions">
-        <span className="muted">Quotation valid for {business.catalogSettings?.quoteValidityDays || 15} days from the day you print it.</span>
-        {canEdit && <Button variant="secondary" icon={Pencil} onClick={start}>Edit quote</Button>}
-        <Button icon={Printer} onClick={() => openQuotation(lead._id)}>Quotation</Button>
+        <span className="muted">The quotation PDF uses these lines.</span>
+        {canEdit && <Button variant="secondary" icon={Pencil} onClick={start}>Edit lines</Button>}
       </div>
     </div>
   );
@@ -308,7 +381,9 @@ export default function LeadDetail({ id, onClose, onChanged }) {
 
   const moveTo = async (stage) => {
     if (stage.isWon && !(await confirm({ title: `Move to ${stage.name}?`, message: 'This marks the lead as won and the customer as a paying customer.', confirmLabel: 'Yes, order closed' }))) return;
-    await save({ stage: stage.key }, stage.isWon ? 'Order closed — lead marked as won' : `Moved to ${stage.name}`);
+    const ok = await save({ stage: stage.key }, stage.isWon ? 'Order closed — lead marked as won' : `Moved to ${stage.name}`);
+    // The demo is done: prepare the quotation straight away.
+    if (ok && stage.key === 'quotation' && !lead.quotation && (business.features.catalog || permissions.role === 'super_admin')) openQuotation(id);
   };
 
   const remove = async () => {
@@ -333,10 +408,14 @@ export default function LeadDetail({ id, onClose, onChanged }) {
         <PriorityBadge priority={lead.priority} />
         {lead.status !== 'open' && <StatusBadge status={lead.status} />}
         <div className="ld-head-actions">
-          {lead.items?.length > 0 && <Button variant="secondary" size="sm" icon={Printer} onClick={() => openQuotation(lead._id)}>Quotation</Button>}
+          {(lead.quotation || (lead.items?.length > 0 && canEdit)) && (business.features.catalog || permissions.role === 'super_admin') && (
+            <Button variant="secondary" size="sm" icon={FileText} onClick={() => openQuotation(lead._id)}>
+              {lead.quotation ? `${quotationNumber(business, lead.quotation)} · ${QUOTATION_STATUS[lead.quotation.status].short || QUOTATION_STATUS[lead.quotation.status].label}` : 'Create quotation'}
+            </Button>
+          )}
           <Menu label="Lead actions" items={[
             canEdit && { label: 'Edit details', icon: Pencil, onClick: () => setDialog('edit') },
-            lead.items?.length > 0 && { label: 'Print quotation', icon: Printer, onClick: () => openQuotation(lead._id) },
+            lead.quotation && { label: 'Open quotation', icon: FileText, onClick: () => openQuotation(lead._id) },
             canEdit && lead.status === 'open' && { label: 'Mark as lost', icon: XCircle, onClick: () => setDialog('lost') },
             canEdit && lead.status !== 'open' && { label: 'Reopen lead', icon: RotateCcw, onClick: () => save({ status: 'open' }, 'Lead reopened') },
             permissions.canDeleteLeads && { divider: true },
@@ -384,7 +463,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
 
         <Tabs value={tab} onChange={setTab} className="ld-tabs" tabs={[
           { id: 'overview', label: 'Overview' },
-          { id: 'quote', label: 'Quote', count: lead.items.length || undefined },
+          { id: 'quote', label: 'Quotation', count: lead.items.length || undefined },
           { id: 'activity', label: 'Activity', count: lead.activities.length },
         ]} />
 
@@ -406,6 +485,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
                   </div>
                 )}
               </Card>
+              {(lead.quotation || (lead.status === 'open' && pastDemo(stages, lead))) && <QuotationCard lead={lead} canEdit={canEdit} compact />}
               <FollowUpCard key={`${lead.nextFollowUpAt}-${lead.status}`} lead={lead} canEdit={canEdit} onSave={save} />
               <Card title="Recent activity" actions={<button type="button" className="link-btn" onClick={() => setTab('activity')}>{canEdit ? 'Log activity' : 'All activity'}</button>}>
                 <Timeline activities={lead.activities} limit={4} />

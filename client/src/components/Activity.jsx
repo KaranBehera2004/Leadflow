@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  ArrowRightLeft, CalendarClock, CircleDot, FileText, Mail, MessageCircle, PhoneCall, Send, StickyNote, Trophy, UserRoundCheck, UsersRound,
+  ArrowRightLeft, CalendarClock, CircleDot, FileCheck2, FileText, Mail, MessageCircle, PhoneCall, Send, StickyNote, Trophy, UserRoundCheck, UsersRound,
 } from 'lucide-react';
 import { dateShort, dateTime, inr, personName, quickDate, relative, timeOf, toInputDateTime, fromInput } from '../lib/format';
 import { Button, cx } from './ui';
@@ -15,7 +15,7 @@ export const LOG_TYPES = [
 
 const ACTIVITY_ICONS = {
   note: StickyNote, call: PhoneCall, meeting: UsersRound, whatsapp: MessageCircle, email: Mail, stage: ArrowRightLeft,
-  status: Trophy, assignment: UserRoundCheck, quote: FileText, followup: CalendarClock, system: CircleDot,
+  status: Trophy, assignment: UserRoundCheck, quote: FileText, quotation: FileCheck2, followup: CalendarClock, system: CircleDot,
 };
 
 const QUICK = [

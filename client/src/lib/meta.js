@@ -24,7 +24,7 @@ export const FEATURES = [
 export const RULES = [
   { key: 'agentsSeeAllLeads', label: 'Agents see every lead', description: 'Off: Agents see only leads they created or that are assigned to them.' },
   { key: 'agentsSeeAllCustomers', label: 'Agents see every customer', description: 'Off: Agents see only their own customers.' },
-  { key: 'agentsEditPrices', label: 'Agents can change quoted prices', description: 'Off: Agents quote catalog prices as they are. Prices on request can always be filled in.' },
+  { key: 'agentsEditPrices', label: 'Agents can change quoted prices and give discounts', description: 'Off: Agents quote catalog prices as they are, without discounts. Prices on request can always be filled in.' },
   { key: 'agentsExport', label: 'Agents can export leads', description: 'Needs CSV export to be switched on for the business.' },
   { key: 'adminsDeleteLeads', label: 'Admins can delete leads', description: 'Off: only the Business Admin can delete leads.' },
 ];

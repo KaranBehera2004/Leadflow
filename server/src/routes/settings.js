@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { protect, workspace } from '../middleware/auth.js';
 import { isOwner, permissionsFor } from '../lib/access.js';
 import {
-  assertStagesRemovable, normalizeStages, pickCatalogSettings, pickList, pickProfile, pickRules, workspaceView,
+  assertStagesRemovable, normalizeStages, pickCatalogSettings, pickList, pickProfile, pickQuotationSettings, pickRules, workspaceView,
 } from '../lib/business.js';
 import { forbidden, wrap } from '../lib/http.js';
 
@@ -27,6 +27,7 @@ router.patch('/', wrap(async (req, res) => {
   if (body.lostReasons !== undefined) business.lostReasons = pickList(body.lostReasons);
   if (body.rules) Object.entries(pickRules(body.rules)).forEach(([key, value]) => business.set(`rules.${key}`, value));
   if (body.catalogSettings) Object.entries(pickCatalogSettings(body.catalogSettings)).forEach(([key, value]) => business.set(`catalogSettings.${key}`, value));
+  if (body.quotationSettings) Object.entries(pickQuotationSettings(body.quotationSettings)).forEach(([key, value]) => business.set(`quotationSettings.${key}`, value));
   await business.save();
   return res.json({ business: workspaceView(business), permissions: permissionsFor(req) });
 }));

@@ -29,10 +29,8 @@
   --page-pad: 28px;
 }
 
-/* Light theme. The quotation paper keeps these colours in the dark theme too, so a
-   quote looks and prints the same whichever theme the person uses. */
-:root,
-.quote-doc {
+/* Light theme. */
+:root {
   color-scheme: light;
 
   --ink: #0f172a;

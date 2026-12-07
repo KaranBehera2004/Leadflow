@@ -19,6 +19,8 @@ export function itemFromPlan(product, plan) {
     caption: plan.caption, unit: plan.unit, listPrice: plan.price ?? null, price: plan.price ?? '', qty: plan.qty || 1, qtyLabel: plan.qtyLabel,
     gst: plan.gst, setupFee: plan.setupFee ?? 0, setupLabel: plan.setupFee ? plan.setupLabel : '',
     details: [...(product.details || []).map(lineText), ...(plan.lines || []).map(lineText)], color: product.color,
+    // The card's rates; they can be negotiated for this customer in the quote (listValue keeps the card's).
+    rates: (plan.lines || []).map((line) => ({ label: line.label, value: line.value, unit: line.unit, type: line.type, listValue: line.value })),
   };
 }
 
