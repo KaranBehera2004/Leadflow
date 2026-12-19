@@ -6,6 +6,12 @@ const optionalUpper = (value) => {
   return clean || undefined;
 };
 
+// One more number of the business (office, accounts, the owner…), with an optional name for it.
+const numberSchema = new mongoose.Schema({
+  number: { type: String, required: true, trim: true, maxlength: 20 },
+  label: { type: String, trim: true, maxlength: 40, default: '' },
+}, { _id: false });
+
 const customerSchema = new mongoose.Schema({
   business: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', required: true, index: true },
   companyName: { type: String, trim: true, maxlength: 160, default: '' },
@@ -14,6 +20,8 @@ const customerSchema = new mongoose.Schema({
   phone: { type: String, required: true, trim: true, maxlength: 20 },
   altPhone: { type: String, trim: true, maxlength: 20, default: '' },
   whatsapp: { type: String, trim: true, maxlength: 20, default: '' },
+  // The business's other numbers (Business section of the form); WhatsApp can go to any of them.
+  phones: { type: [numberSchema], default: [] },
   email: { type: String, trim: true, lowercase: true, maxlength: 160, default: '' },
   website: { type: String, trim: true, maxlength: 200, default: '' },
   industry: { type: String, trim: true, maxlength: 80, default: '' },

@@ -10,7 +10,7 @@ import { navigate } from '../lib/router';
 import {
   Avatar, Badge, Button, EmptyState, IconButton, Notice, PageHeader, PriorityBadge, Segmented, Spinner, StagePill, Tabs, cx,
 } from '../components/ui';
-import LeadDetail, { DeleteLeadModal, TypeBadge, mayDeleteLead } from './LeadDetail';
+import LeadDetail, { DeleteLeadModal, StageMoveModal, TypeBadge, mayDeleteLead } from './LeadDetail';
 
 const PAGE_SIZE = 25;
 const BLANK = { type: '', status: 'open', stage: '', priority: '', source: '', assignedTo: '', follow: '', product: '', q: '', sort: 'updated' };
@@ -138,6 +138,7 @@ export default function Leads() {
   const [members, setMembers] = useState([]);
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(null);
+  const [moving, setMoving] = useState(null); // { lead, stage }: a card dropped on another column, waiting for the OK
   const q = useDebounced(filters.q, 300);
   const queryKey = JSON.stringify(route.query);
 
@@ -173,18 +174,22 @@ export default function Leads() {
     || String(lead.createdBy?._id || lead.createdBy) === String(user._id)
     || String(lead.assignedTo?._id || lead.assignedTo) === String(user._id);
 
-  const move = async (id, stage) => {
+  // A dropped card asks first (StageMoveModal), as a click on a lead's stage does.
+  const move = (id, stage) => {
     const lead = data.leads.find((item) => item._id === id);
-    if (!lead || lead.stage === stage.key) return;
-    const previous = data;
-    setData({ ...data, leads: data.leads.map((item) => (item._id === id ? { ...item, stage: stage.key, status: stage.isWon ? 'won' : 'open' } : item)) });
+    if (lead && lead.stage !== stage.key) setMoving({ lead, stage });
+  };
+  const confirmMove = async (body) => {
+    const { lead, stage } = moving;
     try {
-      await api.leads.update(id, { stage: stage.key });
+      await api.leads.update(lead._id, body);
+      setData((current) => ({ ...current, leads: current.leads.map((item) => (item._id === lead._id ? { ...item, stage: stage.key, status: stage.isWon ? 'won' : 'open' } : item)) }));
       toast(stage.isWon ? `${leadNo(lead.number)} — order closed` : `${leadNo(lead.number)} moved to ${stage.name}`);
       bumpData();
+      return true;
     } catch (err) {
-      setData(previous);
       toast(err.message, 'error');
+      return false;
     }
   };
 
@@ -325,6 +330,7 @@ export default function Leads() {
 
       {route.page === 'leads' && route.id && <LeadDetail id={route.id} onClose={() => navigate('/leads')} onChanged={bumpData} />}
       {deleting && <DeleteLeadModal lead={deleting} onClose={() => setDeleting(null)} onDeleted={bumpData} />}
+      {moving && <StageMoveModal stages={business.pipelineStages} lead={moving.lead} target={moving.stage} onClose={() => setMoving(null)} onMove={confirmMove} />}
     </div>
   );
 }

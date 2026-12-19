@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3, Building, Building2, CalendarClock, Check, ChevronDown, ChevronRight, ChevronsUpDown, FileText, Gauge, KeyRound, LayoutDashboard,
-  LayoutGrid, LogOut, Menu as MenuIcon, Plus, Search, Settings2, SlidersHorizontal, Target, Trash2, UserRound, UsersRound, X,
+  LayoutGrid, LogOut, Menu as MenuIcon, Plus, Search, Settings2, SlidersHorizontal, Tag, Target, Trash2, UserRound, UsersRound, X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useToast } from '../lib/context';
@@ -29,6 +29,7 @@ export function useNavigation() {
       item('/dashboard', 'Dashboard', LayoutDashboard),
       item('/leads', 'Leads', Target),
       item('/quotations', 'Quotations', FileText, 'catalog', ['/quote', '/quotation-design']),
+      item('/discounts', 'Discount approvals', Tag),
       item('/followups', 'Follow-ups', CalendarClock, 'followUps'),
       item('/customers', 'Customers', Building2, 'customers'),
       item('/catalog', catalogNavLabel(business), LayoutGrid, 'catalog'),
@@ -48,6 +49,20 @@ export function useNavigation() {
 
 // Quotations that need the person's attention, for the sidebar: to approve (Business Admin) or
 // sent back to them (everyone else). Checked on every data change and once a minute.
+function useDiscountCount() {
+  const { business, dataVersion } = useApp();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!business) return undefined;
+    let cancelled = false;
+    const load = () => api.discounts.summary().then((result) => { if (!cancelled) setCount(result.pending); }).catch(() => {});
+    load();
+    const timer = setInterval(load, 30000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [business?._id, dataVersion]);
+  return count;
+}
+
 function useQuotationCount() {
   const { business, permissions, dataVersion } = useApp();
   const [count, setCount] = useState(0);
@@ -152,9 +167,11 @@ export function Sidebar({ open, onClose, path }) {
   const { user, platform, business } = useApp();
   const nav = useNavigation();
   const quotations = useQuotationCount();
+  const discounts = useDiscountCount();
   const isSuper = user.role === 'super_admin';
   const deleted = useDeletedLeadCount(isSuper);
   const badgeFor = (item) => {
+    if (item.to === '/discounts') return { count: discounts, tone: 'warning', title: 'Pending discount requests' };
     if (item.to === '/quotations') return { count: quotations.count, title: quotations.approver ? `${quotations.count} waiting for your approval` : `${quotations.count} sent back for changes` };
     if (item.to === '/admin/deleted-leads') return { count: deleted, title: `${deleted} deleted lead${deleted === 1 ? '' : 's'} to restore or delete permanently`, tone: 'quiet' };
     return null;
@@ -273,7 +290,7 @@ export function Topbar({ onMenu, title }) {
       <IconButton icon={MenuIcon} label="Open menu" className="nav-toggle" onClick={onMenu} />
       <div className="crumbs">
         <span>{business?.name || platform.appName}</span>
-        {title && <><ChevronRight size={14} /><strong>{title}</strong></>}
+        {title && <><ChevronRight size={14} /><strong title={title}>{title}</strong></>}
       </div>
       <div className="topbar-actions">
         {business && <Button icon={Plus} onClick={() => openComposer()} className="topbar-new">New lead</Button>}

@@ -45,6 +45,10 @@ export async function workspace(req, res, next) {
       return res.status(403).json({ code: 'BUSINESS_UNAVAILABLE', message: 'This business workspace is currently unavailable. Please contact your Super Admin.' });
     }
     req.business = business;
+    if (req.user.role === 'operational_manager') {
+      const reports = await User.find({ business: business._id, reportsTo: req.user._id, role: 'agent' }).select('_id').lean();
+      req.teamUserIds = [req.user._id, ...reports.map((member) => member._id)];
+    }
     return next();
   } catch (error) {
     return next(error);

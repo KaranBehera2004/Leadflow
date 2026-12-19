@@ -906,6 +906,7 @@ input[type='datetime-local'].input {
   display: flex;
   flex-direction: column;
   width: 100%;
+  min-width: 0;
   max-height: calc(100vh - 48px);
   border-radius: 16px;
   background: var(--surface);
@@ -941,6 +942,7 @@ input[type='datetime-local'].input {
 
 .modal-body {
   flex: 1;
+  min-width: 0;
   display: grid;
   align-content: start;
   /* Rows keep their full height; without this a scrolling grid squeezes rows that clip their own overflow (tabs, stat strips). */
@@ -2501,25 +2503,42 @@ tr.inactive td {
   transform: rotate(90deg);
 }
 
-.ql-rates-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 10px 16px;
-  margin-top: 8px;
+.ql-customer-rates { min-width: 0; container-type: inline-size; }
+.ql-rates-help { margin: 10px 0 14px; color: var(--muted); font-size: 12px; }
+.ql-rate-columns, .ql-customer-rate { display: grid; grid-template-columns: minmax(120px, 1.1fr) minmax(95px, 0.85fr) minmax(150px, 1.2fr) minmax(110px, 1fr); gap: 12px; align-items: center; }
+.ql-rate-columns { padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 600; }
+.ql-customer-rate { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.ql-customer-rate > * { min-width: 0; }
+.ql-customer-rate-name { color: var(--ink); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.ql-customer-rate-standard { display: grid; gap: 4px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ql-customer-rate-input { display: grid; gap: 5px; }
+.ql-customer-rate-change { display: grid; justify-items: start; gap: 3px; color: var(--muted); overflow-wrap: anywhere; }
+.ql-customer-rate-change strong { font-size: 12px; font-weight: 600; }
+.ql-customer-rate-change small { font-size: 11px; }
+.ql-rate-off { color: var(--good-strong); }
+.ql-rate-error { color: var(--bad-strong); font-size: 11px; }
+.ql-customer-rate.changed .ql-rate-box { border-color: var(--warn-line); background: var(--warn-soft); }
+.ql-customer-rate.invalid .ql-rate-box { border-color: var(--bad-strong); background: var(--bad-soft); }
+.ql-rate-mobile-label { display: none; color: var(--muted); font-size: 10.5px; font-weight: 600; }
+.ql-rate-reset { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; background: transparent; color: var(--accent-strong); font-size: 11px; cursor: pointer; }
+.ql-rate-reset:hover { text-decoration: underline; }
+.ql-rate-reset:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; border-radius: 2px; }
+.ql-rates-footnote { margin-top: 12px; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+@container (max-width: 560px) {
+  .ql-rate-columns { display: none; }
+  .ql-customer-rate { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  .ql-customer-rate-standard { text-align: right; }
+  .ql-customer-rate-input, .ql-customer-rate-change { grid-column: 1 / -1; }
+  .ql-rate-mobile-label { display: block; }
+  .ql-customer-rate-change { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+  .ql-rate-reset { margin-left: auto; }
 }
-
-.ql-rate {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-  min-width: 0;
-}
-
-.ql-rate-label {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--muted);
-}
+.discount-approval { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px; margin: 16px 0; border: 1px solid var(--line-strong); background: var(--surface-2); border-radius: var(--radius); }
+.discount-approval-copy { flex: 1 1 250px; min-width: 0; }
+.discount-approval-copy p { margin-top: 7px; font-size: 13px; overflow-wrap: anywhere; }
+.discount-approval-copy small { display: block; margin-top: 5px; color: var(--muted); font-size: 11.5px; }
+.discount-approval-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.approval-note { border-left: 2px solid var(--line-strong); padding-left: 10px; white-space: pre-wrap; }
 
 .ql-rate-box {
   display: flex;
@@ -2565,42 +2584,6 @@ tr.inactive td {
 .ql-rate-box.locked input {
   color: var(--muted);
   cursor: not-allowed;
-}
-
-.ql-rate.changed .ql-rate-box {
-  border-color: var(--warn-line);
-  background: var(--warn-soft);
-}
-
-.ql-rate-card {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 16px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.ql-rate.changed .ql-rate-card {
-  color: var(--warn);
-  font-weight: 500;
-}
-
-.ql-rate-card button {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent-strong);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.ql-rate-card button:hover {
-  text-decoration: underline;
 }
 
 /* What differs from the catalog card, for the team: the lead's quote and the quotation studio. */
@@ -3281,6 +3264,10 @@ tr.inactive td {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px;
 }
+.member-add-mode .segmented { width: 100%; }
+.member-add-mode .segmented button { flex: 1; justify-content: center; }
+.existing-agent-summary { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); overflow-wrap: anywhere; }
+.existing-agent-summary span, .existing-agent-summary small { color: var(--muted); font-size: 12px; }
 
 .role-option {
   display: grid;

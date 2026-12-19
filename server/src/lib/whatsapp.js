@@ -9,7 +9,7 @@ import { decryptSecret } from './secrets.js';
 // WHATSAPP_API_URL points at another copy of that API (tests use a stand-in on this computer).
 
 export const API_KEY = /^wk_[a-f0-9]{48}$/;
-const base = () => (process.env.WHATSAPP_API_URL || 'https://waba-1eu9.onrender.com/api/v1').replace(/\/$/, '');
+const base = () => (process.env.WHATSAPP_API_URL || 'https://api-chat.justconnect.biz/api/v1').replace(/\/$/, '');
 
 // LeadFlow's own answer for a refusal from the WhatsApp app. Never 401: the screens would take that
 // as the person's own session ending.

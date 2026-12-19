@@ -5,6 +5,7 @@ import { canEditLead, canSeeLead, isOwner } from '../lib/access.js';
 import { quotationSettingsOf } from '../lib/business.js';
 import { badRequest, forbidden, isId, notFound, str, wrap } from '../lib/http.js';
 import { PEOPLE, populateLead } from '../lib/leadView.js';
+import { assertDiscountApproved } from '../lib/discountApproval.js';
 import { pdfFileName, personName, quotationAssets } from '../lib/quotation.js';
 import { renderQuotationPdf } from '../lib/quotationPdf.js';
 import { encryptSecret } from '../lib/secrets.js';
@@ -170,7 +171,7 @@ async function ensureContact(apiKey, to, customer) {
 
 router.post('/lead/:id/send', wrap(async (req, res) => {
   if (!isId(req.params.id)) throw notFound('Lead not found.');
-  const lead = await Lead.findOne({ _id: req.params.id, business: req.business._id }).populate('customer');
+  const lead = await Lead.findOne({ _id: req.params.id, business: req.business._id }).select('+discountApproval.snapshot').populate('customer');
   if (!lead || !canSeeLead(req, lead)) throw notFound('Lead not found.');
   if (!canEditLead(req, lead)) throw forbidden('You can send WhatsApp messages only on your own leads.');
   const body = req.body || {};
@@ -199,8 +200,10 @@ router.post('/lead/:id/send', wrap(async (req, res) => {
     call = ['/messages/template', { to, from, template: template() }];
     text = `WhatsApp template “${templateName}” sent`;
   } else {
-    const version = lead.quotation?.versions?.at(-1);
-    if (!version) throw badRequest('The quotation can be sent once it is approved.');
+    assertDiscountApproved(lead);
+    // Only an approved quotation goes: not a draft, nor one waiting for approval or being revised.
+    const version = lead.quotation?.status === 'approved' ? lead.quotation.versions?.at(-1) : null;
+    if (!version) throw badRequest('Only an approved quotation can be sent. Send it for approval first.', { code: 'QUOTATION_NOT_APPROVED' });
     const content = version.content;
     const fileName = pdfFileName(content);
     if (templateId) {
@@ -225,7 +228,7 @@ router.post('/lead/:id/send', wrap(async (req, res) => {
     await lead.save();
   }
   await populateLead(lead);
-  return res.status(201).json({ lead, canEdit: true, message: sent });
+  return res.status(201).json({ lead, canEdit: true, message: sent, to });
 }));
 
 export default router;
@@ -235,10 +238,11 @@ export default router;
 export const sharedRoutes = Router();
 sharedRoutes.get('/quotations/:token', wrap(async (req, res) => {
   const found = readQuotationLinkToken(req.params.token);
-  const lead = found ? await Lead.findById(found.leadId) : null;
+  const lead = found ? await Lead.findById(found.leadId).select('+discountApproval.snapshot') : null;
   const version = lead?.quotation?.versions?.find((item) => item.revision === found.revision);
   const business = version ? await Business.findById(lead.business) : null;
   if (!version || !business || businessUnavailable(business)) throw notFound('This quotation link is not valid or has expired.');
+  assertDiscountApproved(lead);
   const pdf = await renderQuotationPdf({ content: version.content, design: quotationSettingsOf(business), assets: await quotationAssets(business) });
   const name = pdfFileName(version.content);
   const ascii = name.replace(/[^\x20-\x7e]/g, '').replace(/"/g, '') || 'quotation.pdf';

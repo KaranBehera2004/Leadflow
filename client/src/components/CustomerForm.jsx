@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, BadgeCheck, Building2, CircleCheck, Info, Loader2, UserRound } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, Building2, CircleCheck, Info, Loader2, Phone, Plus, UserRound, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp } from '../lib/context';
 import { dateLong } from '../lib/format';
 import { INDIAN_STATES, cleanGstin, inspectGstin } from '../lib/gstin';
-import { Button, Input, Segmented, Select, TextArea, cx } from './ui';
+import { Button, IconButton, Input, Segmented, Select, TextArea, cx } from './ui';
 
 export const emptyCustomer = () => ({
   companyName: '', contactName: '', designation: '', phone: '', altPhone: '', whatsapp: '', email: '', website: '', industry: '',
   gstin: '', legalName: '', tradeName: '', pan: '', constitution: '', gstStatus: '', gstRegisteredOn: '', taxpayerType: '',
-  natureOfBusiness: [], gstSource: '',
+  natureOfBusiness: [], gstSource: '', phones: [],
   address: { line1: '', line2: '', city: '', district: '', state: '', pincode: '', country: 'India' },
   type: 'prospect', source: '', notes: '', owner: '',
 });
@@ -22,12 +22,14 @@ export function customerToForm(customer) {
   form.address = { ...base.address, ...(customer.address || {}) };
   form.owner = customer.owner?._id || customer.owner || '';
   form.gstin = customer.gstin || '';
+  form.phones = (customer.phones || []).map((item) => ({ number: item.number || '', label: item.label || '' }));
   return form;
 }
 
 export function customerPayload(form, { includeOwner = false } = {}) {
   const { owner, ...rest } = form;
-  return { ...rest, gstin: cleanGstin(form.gstin), ...(includeOwner ? { owner: owner || null } : {}) };
+  const phones = (form.phones || []).filter((item) => item.number.trim()).map((item) => ({ number: item.number.trim(), label: item.label.trim() }));
+  return { ...rest, phones, gstin: cleanGstin(form.gstin), ...(includeOwner ? { owner: owner || null } : {}) };
 }
 
 const digits = (value) => String(value || '').replace(/\D/g, '');
@@ -36,6 +38,8 @@ const digits = (value) => String(value || '').replace(/\D/g, '');
 export function customerProblems(form) {
   if (!form.contactName.trim()) return 'Enter the contact person\'s name.';
   if (digits(form.phone).length < 7 || digits(form.phone).length > 15) return 'Enter a valid mobile number.';
+  const badNumber = (form.phones || []).find((item) => item.number.trim() && (digits(item.number).length < 7 || digits(item.number).length > 15));
+  if (badNumber) return `Enter a valid number${badNumber.label.trim() ? ` for “${badNumber.label.trim()}”` : ''} under Business numbers, or remove it.`;
   if (form.gstin && !inspectGstin(form.gstin).valid) return `GST number: ${inspectGstin(form.gstin).message}`;
   if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) return 'Enter a valid email address, or leave it empty.';
   return '';
@@ -165,6 +169,40 @@ function GstinBlock({ value, onChange, onUseExisting }) {
   );
 }
 
+export const MAX_BUSINESS_NUMBERS = 10;
+
+/** The business's other numbers (office, accounts, the owner…): WhatsApp can go to any of them. */
+function BusinessNumbers({ value = [], onChange }) {
+  const update = (index, patch) => onChange(value.map((item, position) => (position === index ? { ...item, ...patch } : item)));
+  return (
+    <div className="biz-numbers span-2">
+      <div className="biz-numbers-head">
+        <span className="field-label">Business numbers</span>
+        <small>Office, accounts or any other number of this business. Each can be picked when sending WhatsApp.</small>
+      </div>
+      {value.length > 0 && (
+        <ul className="biz-number-list">
+          {value.map((item, index) => (
+            <li key={index} className="biz-number">
+              <span className="biz-number-icon" aria-hidden="true"><Phone size={14} /></span>
+              <input className="input" value={item.number} inputMode="tel" placeholder="Number, e.g. 98765 43210" maxLength={20}
+                aria-label={`Business number ${index + 1}`} onChange={(event) => update(index, { number: event.target.value })} />
+              <input className="input" value={item.label} placeholder="Name, e.g. Office" maxLength={40}
+                aria-label={`Name of business number ${index + 1}`} onChange={(event) => update(index, { label: event.target.value })} />
+              <IconButton icon={X} size="sm" label={`Remove business number ${index + 1}`} onClick={() => onChange(value.filter((_, position) => position !== index))} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {value.length < MAX_BUSINESS_NUMBERS && (
+        <Button variant="secondary" size="sm" icon={Plus} className="biz-number-add" onClick={() => onChange([...value, { number: '', label: '' }])}>
+          {value.length ? 'Add another number' : 'Add a number'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function CustomerForm({ value, onChange, members = [], canAssign = false, sources = [], onUseExisting, showMore = true }) {
   const set = (patch) => onChange({ ...value, ...patch });
   const setAddress = (patch) => onChange({ ...value, address: { ...value.address, ...patch } });
@@ -189,6 +227,7 @@ export function CustomerForm({ value, onChange, members = [], canAssign = false,
           <Input label="PAN" value={value.pan} maxLength={10} inputClassName="mono upper" onChange={(event) => set({ pan: event.target.value.toUpperCase() })} />
           <Input label="Website" value={value.website} onChange={(event) => set({ website: event.target.value })} placeholder="www.example.com" />
           {value.gstStatus && <Input label="GST status" value={`${value.gstStatus}${value.gstRegisteredOn ? ` · since ${dateLong(value.gstRegisteredOn)}` : ''}`} readOnly />}
+          <BusinessNumbers value={value.phones || []} onChange={(phones) => set({ phones })} />
         </div>
       </section>
 

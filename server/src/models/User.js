@@ -12,11 +12,13 @@ const userSchema = new mongoose.Schema({
   password: { type: String, required: true, select: false },
   role: { type: String, enum: ROLES, required: true, default: 'agent' },
   business: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', default: null },
+  reportsTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   isActive: { type: Boolean, default: true },
   lastLoginAt: Date,
 }, { timestamps: true });
 
 userSchema.index({ business: 1, role: 1 });
+userSchema.index({ business: 1, reportsTo: 1 });
 userSchema.virtual('name').get(function getName() { return [this.firstName, this.lastName].filter(Boolean).join(' '); });
 userSchema.set('toJSON', { virtuals: true, versionKey: false, transform: (_, ret) => { delete ret.password; return ret; } });
 userSchema.pre('save', async function hashPassword(next) {

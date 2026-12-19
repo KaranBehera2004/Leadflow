@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { allowRoles, protect, requireFeature, workspace } from '../middleware/auth.js';
-import { isManager, leadScope } from '../lib/access.js';
+import { customerScope, isManager, leadScope } from '../lib/access.js';
 import { dateOrNull, dayRange, monthStart, wrap } from '../lib/http.js';
 import Business from '../models/Business.js';
 import Customer from '../models/Customer.js';
@@ -52,7 +52,7 @@ router.get('/', protect, workspace, wrap(async (req, res) => {
       .populate('customer', 'companyName contactName').populate('assignedTo', PEOPLE)
       .sort({ createdAt: -1 }).limit(6),
     isManager(req.user) ? Lead.aggregate([
-      { $match: { business: business._id } },
+      { $match: scope },
       {
         $group: {
           _id: '$assignedTo',
@@ -74,7 +74,7 @@ router.get('/', protect, workspace, wrap(async (req, res) => {
       { $sort: { leads: -1, value: -1 } },
       { $limit: 6 },
     ]) : [],
-    Customer.countDocuments({ business: business._id }),
+    customerScope(req).then((filter) => Customer.countDocuments(filter)),
   ]);
 
   const won90 = closed90.find((row) => row._id === 'won')?.count || 0;

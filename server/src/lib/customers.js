@@ -1,7 +1,7 @@
 import { pickAddress } from './business.js';
 import { cleanGstin, inspectGstin } from './gstin.js';
 import { badRequest, cleanList, httpError, str } from './http.js';
-import { canSeeCustomer, isManager } from './access.js';
+import { canSeeCustomer, isManager, teamIds } from './access.js';
 import Customer from '../models/Customer.js';
 import User from '../models/User.js';
 
@@ -15,6 +15,23 @@ const validPhone = (value) => {
   const digits = String(value || '').replace(/\D/g, '');
   return digits.length >= 7 && digits.length <= 15;
 };
+const lastTen = (value) => String(value || '').replace(/\D/g, '').slice(-10);
+
+export const MAX_BUSINESS_NUMBERS = 10;
+
+// The business's other numbers: empty rows dropped, the same number kept once.
+function cleanNumbers(list) {
+  const out = [];
+  for (const entry of Array.isArray(list) ? list : []) {
+    const number = str(entry?.number, 20);
+    if (!number) continue;
+    const label = str(entry?.label, 40);
+    if (!validPhone(number)) throw badRequest(`Enter a valid number${label ? ` for “${label}”` : ''} under Business numbers, or remove it.`);
+    if (!out.some((item) => lastTen(item.number) === lastTen(number))) out.push({ number, label });
+  }
+  if (out.length > MAX_BUSINESS_NUMBERS) throw badRequest(`Add up to ${MAX_BUSINESS_NUMBERS} business numbers.`);
+  return out;
+}
 
 // partial = an edit, where only the fields sent are checked.
 export function cleanCustomer(input = {}, { partial = false } = {}) {
@@ -33,6 +50,7 @@ export function cleanCustomer(input = {}, { partial = false } = {}) {
       out.gstin = '';
     }
   }
+  if (input.phones !== undefined) out.phones = cleanNumbers(input.phones);
   if (input.natureOfBusiness !== undefined) out.natureOfBusiness = cleanList(input.natureOfBusiness, { max: 10, length: 80 });
   if (input.address !== undefined) out.address = pickAddress(input.address);
   if (input.type !== undefined) out.type = input.type === 'customer' ? 'customer' : 'prospect';
@@ -51,6 +69,7 @@ export function cleanCustomer(input = {}, { partial = false } = {}) {
 // The Super Admin is not a member of the business, so what it creates without an owner stays unassigned.
 export async function resolveOwner(req, requested) {
   if (requested && isManager(req.user)) {
+    if (req.user.role === 'operational_manager' && !teamIds(req).some((id) => String(id) === String(requested))) throw badRequest('Choose a member of your own team.');
     const member = await User.findOne({ _id: requested, business: req.business._id, isActive: true }).select('_id');
     if (!member) throw badRequest('Choose an active member of this business.');
     return member._id;

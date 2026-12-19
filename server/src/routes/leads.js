@@ -7,13 +7,14 @@ import {
 } from '../lib/access.js';
 import { createCustomer, resolveOwner } from '../lib/customers.js';
 import {
-  badRequest, dateOrNull, dayRange, escapeRegex, forbidden, isId, notFound, num, str, wrap,
+  badRequest, cleanList, dateOrNull, dayRange, escapeRegex, forbidden, isId, notFound, num, str, wrap,
 } from '../lib/http.js';
 import { populateLead } from '../lib/leadView.js';
+import { assertQuotationStage, requestDiscountApproval } from '../lib/discountApproval.js';
 import { numberText } from '../lib/quotation.js';
 import { quotationSettingsOf } from '../lib/business.js';
 import {
-  DISCOUNT_KINDS, computeQuote, lineText, lineValue, priceNegotiated, rateNegotiated, round2, rupees,
+  DISCOUNT_KINDS, computeQuote, discountOff, lineText, lineValue, priceNegotiated, rateNegotiated, round2, rupees,
 } from '../lib/quote.js';
 import Business from '../models/Business.js';
 import Customer from '../models/Customer.js';
@@ -59,6 +60,12 @@ function negotiatedRates(rates, incoming, mayPrice) {
   if (!mayPrice || !Array.isArray(incoming)) return rates;
   return rates.map((rate, index) => {
     const raw = incoming[index];
+    if (rate.type === 'price' && raw?.discount !== undefined && Number.isFinite(Number(rate.listValue))) {
+      const discountKind = raw.discountKind === 'amount' ? 'amount' : 'percent';
+      const discount = round2(num(raw.discount, { max: discountKind === 'percent' ? 100 : Number(rate.listValue) }) ?? 0);
+      if (discount > 0) return { ...rate, discount, discountKind, value: String(round2(Number(rate.listValue) - discountOff(Number(rate.listValue), discountKind, discount))) };
+      rate = { ...rate, discount: 0, discountKind };
+    }
     if (raw?.value === undefined || raw?.value === null) return rate;
     const typed = str(raw.value, 120);
     if (!typed) return { ...rate, value: rate.listValue };
@@ -219,7 +226,7 @@ async function buildFilter(req) {
     const pattern = new RegExp(escapeRegex(text), 'i');
     const customers = await Customer.find({
       business: req.business._id,
-      $or: [{ companyName: pattern }, { contactName: pattern }, { phone: pattern }, { email: pattern }, { gstin: pattern }, { legalName: pattern }, { tradeName: pattern }],
+      $or: [{ companyName: pattern }, { contactName: pattern }, { phone: pattern }, { 'phones.number': pattern }, { email: pattern }, { gstin: pattern }, { legalName: pattern }, { tradeName: pattern }],
     }).select('_id').limit(1000).lean();
     const or = [{ title: pattern }, { requirement: pattern }, { customer: { $in: customers.map((customer) => customer._id) } }];
     const number = text.match(/^(?:ld[-\s]?)?0*(\d{1,9})$/i);
@@ -351,6 +358,8 @@ router.post('/', wrap(async (req, res) => {
     if (negotiated) lead.activities.push({ type: 'quote', text: negotiated, actor: req.user._id });
     if (str(body.note)) lead.activities.push({ type: 'note', text: str(body.note, 2000), actor: req.user._id });
     if (nextFollowUpAt) lead.activities.push({ type: 'followup', text: 'Follow-up scheduled', actor: req.user._id, metadata: { at: nextFollowUpAt, note: lead.followUpNote } });
+    requestDiscountApproval(req, lead);
+    assertQuotationStage(req, lead);
     await lead.save();
     if (stage.isWon) await Customer.updateOne({ _id: customer._id }, { $set: { type: 'customer' } });
     await populateLead(lead);
@@ -363,7 +372,7 @@ router.post('/', wrap(async (req, res) => {
 
 async function loadEditable(req) {
   if (!isId(req.params.id)) throw notFound('Lead not found.');
-  const lead = await Lead.findOne({ _id: req.params.id, business: req.business._id });
+  const lead = await Lead.findOne({ _id: req.params.id, business: req.business._id }).select('+discountApproval.snapshot');
   if (!lead || !canSeeLead(req, lead)) throw notFound('Lead not found.');
   if (!canEditLead(req, lead)) throw forbidden('You can only update your own leads.');
   return lead;
@@ -410,7 +419,13 @@ router.patch('/:id', wrap(async (req, res) => {
     if (!stage) throw badRequest('That stage does not exist in this business.');
     if (stage.key !== lead.stage) {
       const from = stageByKey(business, lead.stage);
-      log('stage', `Moved from ${from?.name || lead.stage} to ${stage.name}`, { from: lead.stage, to: stage.key });
+      // What the person confirmed as done before moving on (the window on the stage rail), and their note.
+      const confirmed = cleanList(body.stageDone, { max: 20, length: 40 });
+      const done = sortedStages(business).filter((item) => confirmed.includes(item.key));
+      const note = str(body.stageNote, 300);
+      log('stage', `Moved from ${from?.name || lead.stage} to ${stage.name}${done.length ? ` · ${done.map((item) => item.name).join(', ')} done` : ''}`, {
+        from: lead.stage, to: stage.key, ...(done.length ? { done: done.map((item) => item.key) } : {}), ...(note ? { note } : {}),
+      });
       lead.stage = stage.key;
       if (stage.isWon && lead.status !== 'won') {
         Object.assign(lead, { status: 'won', closedAt: new Date(), lostReason: '' });
@@ -464,6 +479,7 @@ router.patch('/:id', wrap(async (req, res) => {
     if (discountChanged) lead.discount = quoteDiscountFrom(body.discount);
     if (!lead.items.length) lead.discount = null;
     lead.quote = computeQuote(lead.items, business.catalogSettings?.gstRate, lead.discount);
+    requestDiscountApproval(req, lead);
     if (lead.items.length) lead.value = lead.quote.net;
     log('quote', lead.items.length ? `Quote updated — ${rupees(lead.quote.total)}${discountNote(lead.quote)}` : 'Quote cleared', { total: lead.quote.total });
     // A quotation waiting for approval, or already approved, has to be approved again with the new quote.
@@ -479,6 +495,7 @@ router.patch('/:id', wrap(async (req, res) => {
   }
   if (body.value !== undefined && !lead.items.length) lead.value = num(body.value) ?? 0;
 
+  assertQuotationStage(req, lead);
   await lead.save();
   if (becameWon) await Customer.updateOne({ _id: lead.customer }, { $set: { type: 'customer' } });
   await populateLead(lead);

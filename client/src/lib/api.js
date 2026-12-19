@@ -161,6 +161,11 @@ export const api = {
     remove: (id, reason) => request(`/leads/${id}`, { method: 'DELETE', body: { reason } }),
     exportCsv: (query) => download('/leads/export', { tz: tz(), ...query }, 'leads.csv'),
   },
+  discounts: {
+    list: (query) => get('/discounts', query),
+    summary: () => get('/discounts/summary'),
+    review: (id, action, note = '') => post(`/discounts/lead/${id}/${action}`, { note }),
+  },
   quotations: {
     list: (query) => get('/quotations', query),
     summary: () => get('/quotations/summary'),

@@ -18,6 +18,7 @@ export const serializeUser = (user) => ({
   email: user.email,
   phone: user.phone || '',
   role: user.role,
+  reportsTo: user.reportsTo || null,
   business: user.business?._id || user.business || null,
 });
 

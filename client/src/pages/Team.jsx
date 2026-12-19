@@ -7,14 +7,15 @@ import { ROLE_INFO, ROLE_LABELS } from '../lib/meta';
 import { MemberModal } from '../components/MemberModal';
 import { Avatar, Badge, Button, EmptyState, IconButton, Notice, PageHeader, Spinner, cx } from '../components/ui';
 
-const ROLE_TONES = { business_admin: 'accent', admin: 'info', agent: 'neutral' };
-const ROLE_ORDER = ['business_admin', 'admin', 'agent'];
+const ROLE_TONES = { business_admin: 'accent', operational_manager: 'info', admin: 'info', agent: 'neutral' };
+const ROLE_ORDER = ['business_admin', 'operational_manager', 'agent'];
 
 export default function Team() {
-  const { user, business, bumpData } = useApp();
+  const { user, business, permissions, bumpData } = useApp();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
+  const [managerFilter, setManagerFilter] = useState('');
 
   const load = () => api.users.list().then((result) => { setData(result); setError(''); }).catch((err) => setError(err.message));
   useEffect(() => { load(); }, []);
@@ -24,24 +25,29 @@ export default function Team() {
 
   const roles = data.manageableRoles || [];
   const active = data.users.filter((member) => member.isActive);
-  const seatsLeft = Math.max((data.limit || 0) - active.length, 0);
+  const seatsLeft = Math.max((data.limit || 0) - (data.activeCount ?? active.length), 0);
+  const managers = data.managers || [];
+  const visible = data.users.filter((member) => !managerFilter || member._id === managerFilter || String(member.reportsTo?._id || member.reportsTo) === managerFilter);
 
   return (
     <div className="team-page">
       <PageHeader
         title="Team"
-        subtitle={`${count(active.length)} active of ${count(data.limit)} seats · ${business.name}`}
-        actions={roles.length > 0 && <Button icon={Plus} disabled={!seatsLeft} title={seatsLeft ? undefined : 'All seats are in use'} onClick={() => setEditing({ member: null })}>Add member</Button>}
+        subtitle={user.role === 'operational_manager' ? `${count(active.length)} active in your team · ${seatsLeft} business seats available` : `${count(active.length)} active of ${count(data.limit)} seats · ${business.name}`}
+        actions={roles.length > 0 && <div className="row-gap">
+          {permissions.isOwner && <Button variant="secondary" icon={UsersRound} onClick={() => setEditing({ member: null, mode: 'existing' })}>Add existing agent</Button>}
+          <Button icon={Plus} disabled={!seatsLeft && !permissions.isOwner} title={seatsLeft ? undefined : 'All seats are in use; existing agents can still be assigned'} onClick={() => setEditing({ member: null })}>Add member</Button>
+        </div>}
       />
 
       <div className="role-cards">
-        {ROLE_ORDER.map((role) => {
+        {[...ROLE_ORDER, ...(data.users.some((member) => member.role === 'admin') ? ['admin'] : [])].map((role) => {
           const members = active.filter((member) => member.role === role);
           return (
             <div key={role} className="role-card">
               <div className="role-card-top">
-                <span className={cx('role-icon', role)}>{role === 'agent' ? <UsersRound size={16} /> : role === 'admin' ? <UserRoundCog size={16} /> : <ShieldCheck size={16} />}</span>
-                <strong>{ROLE_LABELS[role]}s</strong>
+                <span className={cx('role-icon', role)}>{role === 'agent' ? <UsersRound size={16} /> : ['admin', 'operational_manager'].includes(role) ? <UserRoundCog size={16} /> : <ShieldCheck size={16} />}</span>
+                <strong>{role === 'agent' ? 'Agents / Employees' : `${ROLE_LABELS[role]}s`}</strong>
                 <span className="role-count">{members.length}</span>
               </div>
               <p>{ROLE_INFO[role]}</p>
@@ -50,6 +56,17 @@ export default function Team() {
         })}
       </div>
 
+      {managers.length > 0 && <section className="manager-teams" aria-label="Operational teams">
+        {managers.map((manager) => {
+          const reports = data.users.filter((member) => String(member.reportsTo?._id || member.reportsTo) === manager._id);
+          return <div className="card manager-team" key={manager._id}>
+            <div className="member-cell"><Avatar name={personName(manager)} /><span><strong>{personName(manager)}</strong><small>Operational Manager · {reports.filter((member) => member.isActive).length} active members</small></span></div>
+            <div className="manager-team-actions"><Button variant="ghost" size="sm" onClick={() => setManagerFilter(managerFilter === manager._id ? '' : manager._id)}>{managerFilter === manager._id ? 'Show all' : 'View team'}</Button>
+              {roles.includes('agent') && <Button variant="secondary" size="sm" icon={Plus} disabled={!seatsLeft && !permissions.isOwner} onClick={() => setEditing({ member: null, reportsTo: manager._id })}>Add member</Button>}</div>
+          </div>;
+        })}
+      </section>}
+
       {!seatsLeft && roles.length > 0 && <Notice tone="warning" title="All seats are in use">Deactivate someone, or ask your Super Admin to raise the limit of {data.limit} users.</Notice>}
 
       {data.users.length ? (
@@ -57,11 +74,11 @@ export default function Team() {
           <div className="table-scroll">
             <table className="data-table team-table">
               <thead>
-                <tr><th>Member</th><th>Role</th><th>Mobile</th><th className="num">Open leads</th><th className="num">Open value</th><th className="num">Won</th><th>Last sign-in</th><th aria-label="Actions" /></tr>
+                <tr><th>Member</th><th>Role / Reports to</th><th>Mobile</th><th className="num">Open leads</th><th className="num">Open value</th><th className="num">Won</th><th>Last sign-in</th><th aria-label="Actions" /></tr>
               </thead>
               <tbody>
-                {data.users.map((member) => {
-                  const canChange = roles.includes(member.role);
+                {visible.map((member) => {
+                  const canChange = roles.includes(member.role) && (user.role !== 'operational_manager' || String(member.reportsTo) === user._id);
                   return (
                     <tr key={member._id} className={cx(!member.isActive && 'inactive')}>
                       <td>
@@ -75,6 +92,7 @@ export default function Team() {
                       </td>
                       <td>
                         <Badge tone={ROLE_TONES[member.role] || 'neutral'}>{ROLE_LABELS[member.role]}</Badge>
+                        {member.role === 'agent' && <small className="reporting-label">{personName(managers.find((manager) => manager._id === String(member.reportsTo?._id || member.reportsTo))) || 'Manager not assigned'}</small>}
                         {!member.isActive && <Badge tone="danger" className="ml-1">Inactive</Badge>}
                       </td>
                       <td className="nowrap">{member.phone || <span className="muted">—</span>}</td>
@@ -92,10 +110,12 @@ export default function Team() {
         </div>
       ) : <div className="card"><EmptyState icon={UsersRound} title="No team members yet" /></div>}
 
-      {roles.length === 1 && <p className="muted small">As an Admin you can add and edit Agents. The Business Admin manages Admins.</p>}
+      {roles.length === 1 && <p className="muted small">You can add and edit your Agents / Employees. The Business Admin manages Operational Managers.</p>}
 
       {editing && (
-        <MemberModal member={editing.member} roles={roles} selfId={user._id} onClose={() => setEditing(null)}
+        <MemberModal member={editing.member} roles={roles} selfId={user._id} managers={managers} members={data.users}
+          initialMode={editing.mode} canCreate={seatsLeft > 0}
+          defaultReportsTo={editing.reportsTo || (user.role === 'operational_manager' ? user._id : '')} lockManager={user.role === 'operational_manager'} onClose={() => setEditing(null)}
           onSaved={() => { load(); bumpData(); }} />
       )}
     </div>

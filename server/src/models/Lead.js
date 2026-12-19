@@ -10,6 +10,8 @@ const rateSchema = new mongoose.Schema({
   unit: { type: String, trim: true, maxlength: 40, default: '' },
   type: { type: String, enum: ['price', 'text'], default: 'price' },
   listValue: { type: String, trim: true, maxlength: 120, default: '' },
+  discount: { type: Number, min: 0, default: 0 },
+  discountKind: { type: String, enum: DISCOUNT_KINDS, default: 'percent' },
 }, { _id: false });
 
 // A quote line. Catalog lines keep a copy of the product and plan as they were when quoted, so a
@@ -117,6 +119,15 @@ const leadSchema = new mongoose.Schema({
   value: { type: Number, min: 0, default: 0 },
   items: { type: [itemSchema], default: [] },
   discount: { type: quoteDiscountSchema, default: null },
+  discountApproval: {
+    status: { type: String, enum: ['not_required', 'pending', 'approved', 'rejected'], default: 'not_required' },
+    snapshot: { type: String, default: '', select: false },
+    requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    requestedAt: Date,
+    reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    reviewedAt: Date,
+    reviewNote: { type: String, trim: true, maxlength: 1000, default: '' },
+  },
   quote: {
     gross: { type: Number, default: 0 },
     lineDiscount: { type: Number, default: 0 },
@@ -143,7 +154,7 @@ const leadSchema = new mongoose.Schema({
   deletedAt: { type: Date, default: null },
   deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   deleteReason: { type: String, trim: true, maxlength: 300, default: '' },
-}, { timestamps: true });
+}, { timestamps: true, optimisticConcurrency: true });
 
 // Every lead query leaves out deleted leads, unless it names `deletedAt` itself (at the top of its
 // filter, or of the first $match of an aggregate), as the Super Admin's deleted-leads screen does.
@@ -164,6 +175,7 @@ leadSchema.index({ business: 1, assignedTo: 1, updatedAt: -1 });
 leadSchema.index({ business: 1, nextFollowUpAt: 1 });
 leadSchema.index({ business: 1, customer: 1 });
 leadSchema.index({ business: 1, 'quotation.status': 1, 'quotation.updatedAt': -1 });
-leadSchema.set('toJSON', { virtuals: true, versionKey: false });
+leadSchema.index({ business: 1, 'discountApproval.status': 1, 'discountApproval.requestedAt': -1 });
+leadSchema.set('toJSON', { virtuals: true, versionKey: false, transform: (_, ret) => { if (ret.discountApproval) delete ret.discountApproval.snapshot; return ret; } });
 
 export default mongoose.model('Lead', leadSchema);
