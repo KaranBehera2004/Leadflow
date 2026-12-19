@@ -10,6 +10,7 @@ import businessRoutes from './routes/businesses.js';
 import catalogRoutes from './routes/catalog.js';
 import customerRoutes from './routes/customers.js';
 import dashboardRoutes from './routes/dashboard.js';
+import discountRoutes from './routes/discounts.js';
 import deletedLeadRoutes from './routes/deletedLeads.js';
 import gstRoutes from './routes/gst.js';
 import leadRoutes from './routes/leads.js';
@@ -44,6 +45,7 @@ app.use('/api/v1/catalog', catalogRoutes);
 app.use('/api/v1/customers', customerRoutes);
 app.use('/api/v1/gst', gstRoutes);
 app.use('/api/v1/leads', leadRoutes);
+app.use('/api/v1/discounts', discountRoutes);
 app.use('/api/v1/deleted-leads', deletedLeadRoutes);
 app.use('/api/v1/whatsapp', whatsappRoutes);
 // Links that work without signing in (an approved quotation's PDF, for WhatsApp to fetch).

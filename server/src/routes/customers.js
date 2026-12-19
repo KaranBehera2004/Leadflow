@@ -36,7 +36,7 @@ router.get('/', wrap(async (req, res) => {
   if (filter.owner === undefined) delete filter.owner;
   if (q && str(q)) {
     const pattern = new RegExp(escapeRegex(str(q, 80)), 'i');
-    const search = [{ companyName: pattern }, { contactName: pattern }, { phone: pattern }, { email: pattern }, { gstin: pattern }, { legalName: pattern }, { tradeName: pattern }, { 'address.city': pattern }];
+    const search = [{ companyName: pattern }, { contactName: pattern }, { phone: pattern }, { 'phones.number': pattern }, { email: pattern }, { gstin: pattern }, { legalName: pattern }, { tradeName: pattern }, { 'address.city': pattern }];
     filter.$and = [...(filter.$and || []), { $or: search }];
   }
   const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);

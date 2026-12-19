@@ -12,10 +12,17 @@ export function rupees(value) {
   return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 }
 
+// Usage rates can be fractions of a paise; preserve them in plan details and quotations.
+export function rateMoney(value) {
+  if (!hasNumber(value)) return '';
+  const amount = Number(value);
+  return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 8 })}`;
+}
+
 // A catalog line such as { label: 'Marketing message', value: '1', unit: 'message', type: 'price' }.
 export function lineValue(line = {}) {
   if (line.type === 'text' || !hasNumber(line.value)) return [line.value, line.unit].filter((part) => String(part ?? '').trim()).join(' ');
-  return `${rupees(line.value)}${line.unit ? ` / ${line.unit}` : ''}`;
+  return `${rateMoney(line.value)}${line.unit ? ` / ${line.unit}` : ''}`;
 }
 
 export const lineText = (line = {}) => `${line.label}: ${lineValue(line)}`;
@@ -38,6 +45,11 @@ export function rateNegotiated(rate = {}) {
 
 /** Whether anything on a quote line differs from its catalog card. */
 export const lineNegotiated = (item = {}) => priceNegotiated(item) || (item.rates || []).some(rateNegotiated);
+
+/** Discounts and negotiated plan rates require authorisation before quotation. */
+export const hasDiscount = (items = [], discount = null) => Number(discount?.value) > 0 || items.some((item) =>
+  Number(item.discount) > 0 || (hasNumber(item.listPrice) && Number(item.price) < Number(item.listPrice))
+  || (item.rates || []).some((rate) => Number(rate.discount) > 0 || rateNegotiated(rate)));
 
 // Discounts are a percentage or a rupee amount. A discount never takes more than what it applies to.
 export const DISCOUNT_KINDS = ['percent', 'amount'];

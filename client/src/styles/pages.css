@@ -1035,6 +1035,8 @@
 
 .stepper {
   list-style: none;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1873,7 +1875,7 @@
 /* ---------- Team ---------- */
 .role-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -1915,6 +1917,24 @@
 
 .role-icon.business_admin { background: var(--accent-soft); color: var(--accent-strong); }
 .role-icon.admin { background: var(--info-soft); color: var(--info); }
+.role-icon.operational_manager { background: var(--info-soft); color: var(--info); }
+.manager-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.manager-team { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; }
+.manager-team .member-cell { flex: 1 1 210px; min-width: 0; }
+.manager-team-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.reporting-label { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
+.discounts-page { min-width: 0; }
+.discount-request-list { display: grid; gap: 16px; margin-top: 18px; }
+.discount-request { padding: 20px; min-width: 0; }
+.discount-request-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+.discount-request-head h3 { overflow-wrap: anywhere; margin: 4px 0; }
+.discount-pricing { margin-top: 16px; min-width: 0; }
+.discount-pricing summary { cursor: pointer; font-weight: 600; color: var(--muted); font-size: 13px; }
+.discount-pricing .quote { margin-top: 16px; overflow-x: auto; }
+.discount-pricing .quote-table { min-width: 540px; }
+@media (max-width: 480px) {
+  .discounts-page > .tabs .tab { flex: 1; justify-content: center; padding-inline: 4px; gap: 4px; font-size: 12.5px; }
+}
 
 .role-count {
   font-family: var(--font-display);
@@ -2816,4 +2836,347 @@
   .wa-route {
     grid-template-columns: 1fr;
   }
+}
+
+/* Send WhatsApp: the saved numbers, the quotation tab, and the green tick once it went. */
+.wa-send.modal-md {
+  max-width: 640px;
+}
+
+.wa-send .wa-route {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.wa-not-ready {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wa-to {
+  display: grid;
+  gap: 10px;
+}
+
+.wa-to .field-hint {
+  margin-top: -4px;
+}
+
+.wa-attachment div {
+  flex: 1;
+  min-width: 0;
+}
+
+.wa-attachment .badge {
+  flex: none;
+}
+
+.wa-quote-way {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.wa-quote-way small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.wa-sent .modal-head {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.wa-sent-hero {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.wa-sent-check {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--good-fill);
+  color: #fff;
+  box-shadow: 0 0 0 8px var(--good-soft);
+  animation: wa-sent-pop 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+
+.wa-sent-check svg {
+  animation: wa-sent-tick 0.3s 0.22s ease-out both;
+}
+
+.wa-sent-hero h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 18px;
+}
+
+.wa-sent-hero p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.wa-sent-details {
+  display: grid;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.wa-sent-details > div {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 14px;
+}
+
+.wa-sent-details > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.wa-sent-details dt {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.wa-sent-details dd {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.wa-sent-details dd small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.wa-sent-what {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-weight: 500 !important;
+  white-space: pre-line;
+}
+
+.wa-sent-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.wa-sent-note svg {
+  flex: none;
+}
+
+@keyframes wa-sent-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes wa-sent-tick {
+  from { transform: scale(0.3) rotate(-20deg); opacity: 0; }
+  to { transform: scale(1) rotate(0); opacity: 1; }
+}
+
+/* Customer form → Business numbers: more numbers of the business, each with a name. */
+.biz-numbers {
+  display: grid;
+  gap: 8px;
+}
+
+.biz-numbers-head {
+  display: grid;
+  gap: 2px;
+}
+
+.biz-numbers-head small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.biz-number-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.biz-number {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.biz-number-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
+  color: var(--muted);
+}
+
+.biz-number-add {
+  justify-self: start;
+}
+
+@media (max-width: 640px) {
+  .wa-send .wa-route {
+    grid-template-columns: 1fr;
+  }
+
+  .biz-number {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .biz-number-icon {
+    display: none;
+  }
+}
+
+/* Moving a lead to another stage: from → to, and the stages to confirm as done. */
+.stage-move-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.stage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stage-chip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--stage, var(--muted));
+}
+
+.stage-chip.is-target {
+  border-color: color-mix(in srgb, var(--stage, var(--accent)) 45%, var(--line));
+  background: color-mix(in srgb, var(--stage, var(--accent)) 10%, var(--surface));
+  color: var(--ink);
+}
+
+.stage-checks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.stage-checks legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.stage-check {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.stage-check:hover {
+  border-color: var(--line-strong);
+}
+
+.stage-check input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-check-box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: transparent;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.stage-check input:focus-visible + .stage-check-box {
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.stage-check.on {
+  border-color: var(--good-line);
+  background: var(--good-soft);
+}
+
+.stage-check.on .stage-check-box {
+  border-color: var(--good-fill);
+  background: var(--good-fill);
+  color: #fff;
+}
+
+.stage-check-text {
+  display: grid;
+  gap: 2px;
+}
+
+.stage-check-text strong {
+  color: var(--ink);
+  font-size: 13.5px;
+}
+
+.stage-check-text small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.stage-move-text {
+  margin: 0;
+  color: var(--text);
+  font-size: 13.5px;
 }

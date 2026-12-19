@@ -2,12 +2,14 @@ import Lead from '../models/Lead.js';
 import { quotationSettingsOf } from './business.js';
 
 // Who may see and change what, inside one business. Business Admin = everything in the business,
-// Admin = all leads and customers plus agents, Agent = their own leads and customers.
+// Operational Manager = their reporting team; legacy Admin = all leads/customers; Agent = their own.
 // The Business Admin can widen agents' access in Settings → Access rules.
 
 export const isSuper = (user) => user?.role === 'super_admin';
 export const isOwner = (user) => ['super_admin', 'business_admin'].includes(user?.role);
-export const isManager = (user) => ['super_admin', 'business_admin', 'admin'].includes(user?.role);
+export const isManager = (user) => ['super_admin', 'business_admin', 'operational_manager', 'admin'].includes(user?.role);
+export const teamIds = (req) => req.teamUserIds || [req.user._id];
+const onTeam = (req, id) => teamIds(req).some((member) => sameId(member, id));
 
 const sameId = (a, b) => Boolean(a) && Boolean(b) && String(a?._id || a) === String(b?._id || b);
 const rule = (req, key) => req.business?.rules?.[key] === true;
@@ -15,6 +17,9 @@ const rule = (req, key) => req.business?.rules?.[key] === true;
 export function leadScope(req) {
   const filter = { business: req.business._id };
   if (req.user.role === 'agent' && !rule(req, 'agentsSeeAllLeads')) filter.$or = [{ assignedTo: req.user._id }, { createdBy: req.user._id }];
+  if (req.user.role === 'operational_manager') filter.$or = [
+    { assignedTo: { $in: teamIds(req) } }, { createdBy: { $in: teamIds(req) } }, { 'discountApproval.requestedBy': { $in: teamIds(req) } },
+  ];
   return filter;
 }
 
@@ -22,6 +27,7 @@ const ownsLead = (req, lead) => sameId(lead.assignedTo, req.user._id) || sameId(
 
 export function canSeeLead(req, lead) {
   if (!sameId(lead.business, req.business._id)) return false;
+  if (req.user.role === 'operational_manager') return onTeam(req, lead.assignedTo) || onTeam(req, lead.createdBy) || onTeam(req, lead.discountApproval?.requestedBy);
   return req.user.role !== 'agent' || rule(req, 'agentsSeeAllLeads') || ownsLead(req, lead);
 }
 
@@ -29,27 +35,29 @@ export const canEditLead = (req, lead) => canSeeLead(req, lead) && (req.user.rol
 
 export async function customerScope(req) {
   const filter = { business: req.business._id };
-  if (req.user.role === 'agent' && !rule(req, 'agentsSeeAllCustomers')) {
+  if ((req.user.role === 'agent' && !rule(req, 'agentsSeeAllCustomers')) || req.user.role === 'operational_manager') {
     const throughLeads = await Lead.distinct('customer', leadScope(req));
-    filter.$or = [{ owner: req.user._id }, { createdBy: req.user._id }, { _id: { $in: throughLeads } }];
+    const ids = req.user.role === 'operational_manager' ? teamIds(req) : [req.user._id];
+    filter.$or = [{ owner: { $in: ids } }, { createdBy: { $in: ids } }, { _id: { $in: throughLeads } }];
   }
   return filter;
 }
 
 async function agentReachesCustomer(req, customer) {
-  if (sameId(customer.owner, req.user._id) || sameId(customer.createdBy, req.user._id)) return true;
+  if (onTeam(req, customer.owner) || onTeam(req, customer.createdBy)) return true;
   return Boolean(await Lead.exists({ ...leadScope(req), customer: customer._id }));
 }
 
 export async function canSeeCustomer(req, customer) {
   if (!sameId(customer.business, req.business._id)) return false;
+  if (req.user.role === 'operational_manager') return agentReachesCustomer(req, customer);
   if (req.user.role !== 'agent' || rule(req, 'agentsSeeAllCustomers')) return true;
   return agentReachesCustomer(req, customer);
 }
 
 export async function canEditCustomer(req, customer) {
   if (!sameId(customer.business, req.business._id)) return false;
-  return req.user.role !== 'agent' || agentReachesCustomer(req, customer);
+  return !['agent', 'operational_manager'].includes(req.user.role) || agentReachesCustomer(req, customer);
 }
 
 /** Whether a quotation this person finalises must first be approved by the Business Admin (Quotation design → Approval). */
@@ -81,6 +89,7 @@ export function permissionsFor(req) {
     canManageTeam: isManager(req.user),
     canAssign: isManager(req.user),
     canApproveQuotations: isOwner(req.user),
+    canReviewDiscounts: isOwner(req.user) || req.user.role === 'operational_manager',
     quotationNeedsApproval: quotationNeedsApproval(req),
   };
 }

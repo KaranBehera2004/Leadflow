@@ -13,6 +13,7 @@ import FollowUps from './pages/FollowUps';
 import Customers from './pages/Customers';
 import CatalogPage from './pages/CatalogPage';
 import Team from './pages/Team';
+import Discounts from './pages/Discounts';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
 import QuotationStudio from './pages/QuotationStudio';
@@ -171,7 +172,7 @@ function Root() {
 
   const titles = {
     dashboard: 'Dashboard', leads: 'Leads', followups: 'Follow-ups', customers: 'Customers', catalog: catalogNavLabel(business),
-    team: 'Team', reports: 'Reports', settings: 'Settings', quotations: 'Quotations', quote: 'Quotation', 'quotation-design': 'Quotation design',
+    team: 'Team', discounts: 'Discount approvals', reports: 'Reports', settings: 'Settings', quotations: 'Quotations', quote: 'Quotation', 'quotation-design': 'Quotation design',
     admin: { businesses: 'Businesses', settings: 'Platform settings', 'deleted-leads': 'Deleted leads' }[route.id] || 'Platform overview',
   };
   const title = titles[route.page] || '';
@@ -210,6 +211,7 @@ function Root() {
       case 'quote': return off('catalog') ? featureOff : <QuotationStudio key={route.id} id={route.id} />;
       case 'quotation-design': return off('catalog') ? featureOff : permissions?.canManageSettings ? <QuotationDesign /> : notAllowed;
       case 'team': return permissions?.canManageTeam ? <Team /> : notAllowed;
+      case 'discounts': return <Discounts />;
       case 'reports': return off('reports') ? featureOff : <Reports />;
       case 'settings': return permissions?.canManageSettings ? <Settings /> : notAllowed;
       default: return <Blocked icon={SearchX} title="Page not found" text="That address does not exist." action={<Button onClick={() => navigate('/dashboard')}>Go to the dashboard</Button>} />;

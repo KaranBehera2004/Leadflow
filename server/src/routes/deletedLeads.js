@@ -45,7 +45,7 @@ router.get('/', wrap(async (req, res) => {
     const pattern = new RegExp(escapeRegex(text), 'i');
     const customers = await Customer.find({
       ...(filter.business ? { business: filter.business } : {}),
-      $or: [{ companyName: pattern }, { contactName: pattern }, { phone: pattern }, { legalName: pattern }, { tradeName: pattern }],
+      $or: [{ companyName: pattern }, { contactName: pattern }, { phone: pattern }, { 'phones.number': pattern }, { legalName: pattern }, { tradeName: pattern }],
     }).select('_id').limit(1000).lean();
     const or = [{ title: pattern }, { deleteReason: pattern }, { customer: { $in: customers.map((customer) => customer._id) } }];
     const number = text.match(/^(?:ld[-\s]?)?0*(\d{1,9})$/i);

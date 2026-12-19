@@ -168,6 +168,9 @@ function CustomerDrawer({ id, members, onClose, onChanged }) {
                   <KeyValue label="Mobile">{customer.phone && <a href={`tel:${customer.phone}`}>{customer.phone}</a>}</KeyValue>
                   <KeyValue label="WhatsApp">{customer.whatsapp}</KeyValue>
                   <KeyValue label="Alternate phone">{customer.altPhone}</KeyValue>
+                  {(customer.phones || []).map((item) => (
+                    <KeyValue key={item.number} label={item.label || 'Business number'}><a href={`tel:${item.number}`}>{item.number}</a></KeyValue>
+                  ))}
                   <KeyValue label="Email">{customer.email && <a href={`mailto:${customer.email}`}>{customer.email}</a>}</KeyValue>
                 </dl>
               </Card>

@@ -141,6 +141,15 @@ export default function LeadComposer({ type: initialType, customer: initialCusto
     { id: 'details', label: 'Review & create' },
   ].filter(Boolean), [catalogOn, type, labels.catalog]);
   const index = steps.findIndex((item) => item.id === step);
+  useEffect(() => {
+    const stepper = document.querySelector('.composer-modal .stepper');
+    if (!stepper) return undefined;
+    const revealStep = () => stepper.querySelector('li.current')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    revealStep();
+    const observer = new ResizeObserver(revealStep);
+    observer.observe(stepper);
+    return () => observer.disconnect();
+  }, [step]);
 
   const problem = () => {
     if (step === 'type' && !type) return 'Choose the kind of lead.';
@@ -203,7 +212,7 @@ export default function LeadComposer({ type: initialType, customer: initialCusto
         ...(mode === 'existing' ? { customerId: existing._id } : { customer: customerPayload(customer) }),
       };
       const { lead } = await api.leads.create(body);
-      toast(`Lead created — ${lead.title}`);
+      toast(lead.discountApproval?.status === 'pending' ? 'Lead created. Discount sent for approval; quotation is blocked until approval.' : `Lead created — ${lead.title}`);
       bumpData();
       onClose();
       navigate(`/leads/${lead._id}`);

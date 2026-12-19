@@ -1,8 +1,8 @@
 // Platform-wide defaults. The Super Admin can change most of these in Platform settings; new
 // businesses copy them when they are created, and each business can then tune its own copy.
 
-export const ROLES = ['super_admin', 'business_admin', 'admin', 'agent'];
-export const BUSINESS_ROLES = ['business_admin', 'admin', 'agent'];
+export const ROLES = ['super_admin', 'business_admin', 'operational_manager', 'admin', 'agent'];
+export const BUSINESS_ROLES = ['business_admin', 'operational_manager', 'admin', 'agent'];
 
 export const DEFAULT_STAGES = [
   { key: 'identified', name: 'Identified', color: '#64748b' },

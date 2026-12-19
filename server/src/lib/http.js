@@ -8,7 +8,7 @@ export function httpError(statusCode, message, extra = {}) {
 }
 
 export const badRequest = (message, extra) => httpError(400, message, extra);
-export const forbidden = (message = 'You do not have permission to do this.') => httpError(403, message);
+export const forbidden = (message = 'You do not have permission to do this.', extra) => httpError(403, message, extra);
 export const notFound = (message = 'Not found.') => httpError(404, message);
 
 export const str = (value, max = 200) => String(value ?? '').trim().slice(0, max);

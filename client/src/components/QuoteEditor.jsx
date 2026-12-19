@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { ChevronRight, Plus, RotateCcw, Tag, X } from 'lucide-react';
 import { inr } from '../lib/format';
 import {
-  computeQuote, discountText, lineAmount, lineDiscount, lineGross, lineValue, priceNegotiated, rateNegotiated, round2,
+  computeQuote, discountText, hasDiscount, lineAmount, lineDiscount, lineGross, lineValue, priceNegotiated, rateMoney, rateNegotiated, round2,
 } from '../lib/quote';
-import { Badge, Button, IconButton, cx } from './ui';
+import { useApp } from '../lib/context';
+import { Badge, Button, IconButton, Notice, cx } from './ui';
 
 const numeric = (items) => items.map((item) => ({
   ...item, price: Number(item.price) || 0, qty: Number(item.qty) || 0, setupFee: Number(item.setupFee) || 0, discount: Number(item.discount) || 0,
@@ -74,52 +75,72 @@ export function NegotiatedNote({ item }) {
   if (!changes.length) return null;
   return (
     <div className="negotiated-note">
-      <Badge tone="warning">Negotiated</Badge>
+      <Badge tone="warning">Price changes</Badge>
       <ul>
-        {changes.map(([label, now, card]) => <li key={label}><span>{label}</span> <strong>{now}</strong> <s>card {card}</s></li>)}
+        {changes.map(([label, now, card]) => <li key={label}><span>{label}</span> <strong>{now}</strong> <s>standard {card}</s></li>)}
       </ul>
     </div>
   );
 }
 
-// A plan's included rates (wallet, per-message, per-minute…). Changing one changes it for this
-// customer's quote only; the catalog card stays as it is. Empty puts the card's value back.
+function RateChange({ rate }) {
+  const isNumeric = rate.type === 'price' && String(rate.listValue ?? '').trim() !== '' && Number.isFinite(Number(rate.listValue));
+  const entered = String(rate.value ?? '').trim();
+  const customer = entered === '' ? Number(rate.listValue) : Number(entered);
+  if (rate.type === 'price' && (!Number.isFinite(customer) || customer < 0)) return <span className="ql-rate-error">Enter a valid rate, zero or above.</span>;
+  if (!rateNegotiated(rate) || entered === '') return <span className="muted">No change</span>;
+  if (!isNumeric) return <strong>Changed</strong>;
+  const difference = Number((Number(rate.listValue) - customer).toFixed(8));
+  const wallet = /wallet|balance/i.test(rate.label);
+  if (wallet) return <strong>{rateMoney(Math.abs(difference))} {difference > 0 ? 'less balance' : 'extra balance'}</strong>;
+  if (difference <= 0) return <strong>{rateMoney(Math.abs(difference))} higher{rate.unit ? ` / ${rate.unit}` : ''}</strong>;
+  const percent = round2(difference / Number(rate.listValue) * 100);
+  return <><strong className="ql-rate-off">{percent > 0 ? `${percent}%` : '<0.01%'} off</strong><small>{rateMoney(difference)} less{rate.unit ? ` / ${rate.unit}` : ''}</small></>;
+}
+
+// Enter the final customer rate directly. The original rate and calculated saving are read-only,
+// so a value like 0.95 always means ₹0.95/message, never a 0.95% discount.
 function RatesEditor({ rates, onChange, disabled }) {
   const negotiated = rates.filter(rateNegotiated).length;
   const [open, setOpen] = useState(negotiated > 0);
-  const set = (index, value) => onChange(rates.map((rate, position) => (position === index ? { ...rate, value } : rate)));
+  const set = (index, value) => onChange(rates.map((rate, position) => (position === index ? { ...rate, value, discount: 0, discountKind: 'percent' } : rate)));
   return (
     <div className={cx('ql-rates', open && 'open')}>
       <button type="button" className="ql-rates-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
         <ChevronRight size={15} className="ql-rates-caret" aria-hidden="true" />
-        <strong>Plan rates</strong>
-        <span>{rates.length} on the card{disabled ? '' : ' · change them for this customer'}</span>
-        {negotiated > 0 && <Badge tone="warning">{negotiated} negotiated</Badge>}
+        <strong>Customer rates</strong>
+        <span>Wallet, message &amp; calling rates</span>
+        {negotiated > 0 && <Badge tone="warning">{negotiated} changed</Badge>}
       </button>
       {open && (
-        <div className="ql-rates-grid">
+        <div className="ql-customer-rates">
+          <p className="ql-rates-help">{disabled ? 'The rates quoted for this customer.' : 'Enter the final rate for this customer. The discount is calculated automatically.'}</p>
+          <div className="ql-rate-columns" aria-hidden="true"><span>Rate</span><span>Standard</span><span>Customer rate (final)</span><span>Discount / change</span></div>
           {rates.map((rate, index) => {
             const changed = rateNegotiated(rate);
+            const invalid = rate.type === 'price' && String(rate.value ?? '').trim() !== '' && (!Number.isFinite(Number(rate.value)) || Number(rate.value) < 0);
             return (
-              <div key={`${rate.label}-${index}`} className={cx('ql-rate', changed && 'changed')}>
-                <span className="ql-rate-label">{rate.label}</span>
-                <span className={cx('ql-rate-box', disabled && 'locked')}>
-                  {rate.type === 'price' && <i>₹</i>}
-                  <input value={rate.value ?? ''} disabled={disabled} inputMode={rate.type === 'price' ? 'decimal' : 'text'}
-                    placeholder={rate.listValue} aria-label={`${rate.label} for this customer`} onChange={(event) => set(index, event.target.value)} />
-                  {rate.unit && <i>/ {rate.unit}</i>}
-                </span>
-                <span className="ql-rate-card">
-                  {changed ? (
-                    <>
-                      card {cardValue(rate)}
-                      {!disabled && <button type="button" onClick={() => set(index, rate.listValue)} title="Use the card's rate"><RotateCcw size={12} />Card rate</button>}
-                    </>
-                  ) : 'as on the card'}
-                </span>
+              <div key={`${rate.label}-${index}`} className={cx('ql-customer-rate', changed && 'changed', invalid && 'invalid')}>
+                <strong className="ql-customer-rate-name">{rate.label}</strong>
+                <div className="ql-customer-rate-standard"><span className="ql-rate-mobile-label">Standard</span><span>{cardValue(rate) || '—'}</span></div>
+                <label className="ql-customer-rate-input"><span className="ql-rate-mobile-label">Customer rate (final)</span>
+                  <span className={cx('ql-rate-box', disabled && 'locked')}>
+                    {rate.type === 'price' && <i>₹</i>}
+                    <input type={rate.type === 'price' ? 'number' : 'text'} min={rate.type === 'price' ? '0' : undefined} step={rate.type === 'price' ? 'any' : undefined}
+                      value={rate.value ?? ''} disabled={disabled} inputMode={rate.type === 'price' ? 'decimal' : 'text'}
+                      placeholder={rate.listValue} aria-label={`${rate.label} customer rate`} aria-invalid={invalid || undefined}
+                      onChange={(event) => set(index, event.target.value)}
+                      onBlur={() => { if (String(rate.value ?? '').trim() === '') set(index, rate.listValue); }} />
+                    {rate.unit && <i>/ {rate.unit}</i>}
+                  </span>
+                </label>
+                <div className="ql-customer-rate-change"><RateChange rate={rate} />
+                  {changed && !disabled && <button type="button" className="ql-rate-reset" onClick={() => set(index, rate.listValue)} aria-label={`Reset ${rate.label} to standard rate`}><RotateCcw size={12} />Reset</button>}
+                </div>
               </div>
             );
           })}
+          <p className="ql-rates-footnote">Message and calling rates are charged separately from the plan price above. Changing these rates does not reduce the plan total.</p>
         </div>
       )}
     </div>
@@ -138,6 +159,7 @@ function WasPrice({ item }) {
 export function QuoteEditor({
   items, onChange, gstRate = 18, canEditPrices = true, readOnly = false, onAddProducts, onAddCustom, discount = null, onDiscountChange,
 }) {
+  const app = useApp();
   const quote = quoteFor(items, gstRate, discount);
   const update = (index, patch) => onChange(items.map((item, position) => (position === index ? { ...item, ...patch } : item)));
   const remove = (index) => onChange(items.filter((_, position) => position !== index));
@@ -204,13 +226,13 @@ export function QuoteEditor({
                   <input type="number" min="0" step="any" inputMode="decimal" value={item.qty} onChange={(event) => update(index, { qty: event.target.value })} />
                 </label>
                 <label className={cx('ql-field', priceLocked && 'locked')}>
-                  <span>Rate (₹){changedRate ? <em> card {inr(item.listPrice)}</em> : ''}</span>
+                  <span>{item.kind === 'plan' ? 'Plan price (₹)' : 'Rate (₹)'}{changedRate ? <em> card {inr(item.listPrice)}</em> : ''}</span>
                   <input type="number" min="0" step="any" inputMode="decimal" value={item.price} disabled={priceLocked}
                     placeholder={item.listPrice === null ? 'On request' : ''} onChange={(event) => update(index, { price: event.target.value })}
                     title={priceLocked ? 'Your Business Admin has locked catalog prices' : undefined} />
                 </label>
                 {(canEditPrices || off > 0) && (
-                  <DiscountField kind={item.discountKind} value={item.discount === 0 ? '' : item.discount} disabled={!canEditPrices}
+                  <DiscountField label={item.kind === 'plan' ? 'Plan discount' : 'Line discount'} kind={item.discountKind} value={item.discount === 0 ? '' : item.discount} disabled={!canEditPrices}
                     title={canEditPrices ? undefined : 'Your Business Admin has locked prices and discounts'}
                     onChange={(patch) => update(index, { ...('value' in patch ? { discount: patch.value } : {}), ...('kind' in patch ? { discountKind: patch.kind } : {}) })} />
                 )}
@@ -273,6 +295,11 @@ export function QuoteEditor({
           )}
         </div>
       )}
+      {hasDiscount(items, discount) && <Notice tone="warning" title={app?.permissions?.isOwner ? 'Business Admin authorisation' : 'Price approval required'}>
+        {app?.permissions?.isOwner ? 'Saving authorises these customer prices and discounts.'
+          : app?.user?.role === 'operational_manager' ? 'The Business Admin must approve these prices before you can create a quotation.'
+            : 'Your Operational Manager or Business Admin must approve these prices before you can create a quotation.'}
+      </Notice>}
       <QuoteTotals quote={quote} discount={discount} />
     </div>
   );
@@ -284,7 +311,7 @@ const lineDiscountPayload = (item) => ({
   discount: Number(item.discount) || 0,
   discountKind: item.discountKind === 'amount' ? 'amount' : 'percent',
   // A plan's rates as agreed with this customer, by position (the server keeps labels and card values).
-  ...(item.rates?.length ? { rates: item.rates.map((rate) => ({ value: rate.value })) } : {}),
+  ...(item.rates?.length ? { rates: item.rates.map((rate) => ({ value: rate.value, discount: Number(rate.discount) || 0, discountKind: rate.discountKind || 'percent' })) } : {}),
 });
 
 // What the API expects for each line.

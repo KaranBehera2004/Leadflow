@@ -3,12 +3,13 @@ import {
   MessagesSquare, Mic, Package, PhoneCall, Radio, Receipt, Send, Smartphone, Sparkles, Store, Workflow, Zap,
 } from 'lucide-react';
 
-export const ROLE_LABELS = { super_admin: 'Super Admin', business_admin: 'Business Admin', admin: 'Admin', agent: 'Agent' };
+export const ROLE_LABELS = { super_admin: 'Super Admin', business_admin: 'Business Admin', operational_manager: 'Operational Manager', admin: 'Admin', agent: 'Agent / Employee' };
 
 export const ROLE_INFO = {
   business_admin: 'Full access to this business — team, settings, catalog, reports and every lead.',
   admin: 'Works every lead and customer, assigns leads and adds Agents.',
-  agent: 'Creates and works their own leads and customers.',
+  operational_manager: 'Manages their team, sees their leads and customers, and approves member discounts.',
+  agent: 'Creates leads and customers under an Operational Manager. Discounts go for approval.',
 };
 
 export const FEATURES = [

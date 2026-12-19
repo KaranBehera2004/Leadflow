@@ -127,6 +127,7 @@ export function Timeline({ activities = [], limit }) {
               <p className="tl-text">
                 {logged && <strong className="tl-type">{LOG_TYPES.find((item) => item.key === activity.type).label}</strong>}
                 {activity.text}
+                {activity.type === 'stage' && activity.metadata?.note && <span className="tl-extra"> — “{activity.metadata.note}”</span>}
                 {activity.type === 'followup' && at && <span className="tl-extra"> for {dateTime(at)}{activity.metadata?.note ? ` — ${activity.metadata.note}` : ''}</span>}
                 {activity.type === 'quote' && activity.metadata?.total !== undefined && !activity.text.includes('₹') && <span className="tl-extra"> · {inr(activity.metadata.total)}</span>}
               </p>

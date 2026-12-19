@@ -14,7 +14,7 @@ import {
 
 const STATUS_TONES = { trial: 'info', active: 'success', suspended: 'warning', cancelled: 'danger' };
 const STATUS_OPTIONS = Object.entries(SUBSCRIPTION_LABELS).map(([value, label]) => ({ value, label }));
-const BUSINESS_ROLES = ['business_admin', 'admin', 'agent'];
+const BUSINESS_ROLES = ['business_admin', 'operational_manager', 'admin', 'agent'];
 const TEMPLATE_PRODUCTS = ['WhatsApp (WABA)', 'Cloud Telephony', 'SMS', 'RCS', 'AI Voice Bots', 'OBD', 'CRM', 'Billing app', 'Bulk WhatsApp', 'Others'];
 
 function generatePassword() {

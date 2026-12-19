@@ -4,7 +4,7 @@ import {
   RotateCcw, Trash2, Trophy, X, XCircle,
 } from 'lucide-react';
 import { api } from '../lib/api';
-import { useApp, useConfirm, useToast } from '../lib/context';
+import { useApp, useToast } from '../lib/context';
 import {
   customerName, dateLong, dateTime, districtOf, followUpState, followUpText, fromInput, inr, leadNo, personName, relative, toInputDate,
 } from '../lib/format';
@@ -15,6 +15,7 @@ import { ActivityComposer, FollowUpPicker, Timeline } from '../components/Activi
 import { CatalogBrowser } from '../components/Catalog';
 import { QuoteEditor, customLine, discountDraft, discountPayload, itemsPayload, quoteFor } from '../components/QuoteEditor';
 import WhatsAppSend, { whatsappReady } from '../components/WhatsAppSend';
+import { DiscountApproval, discountBlocked } from '../components/DiscountApproval';
 import {
   Badge, Button, Card, Drawer, EmptyState, IconButton, Input, Menu, Modal, Notice, PriorityBadge, Spinner, StatusBadge, Tabs, TextArea, cx,
 } from '../components/ui';
@@ -46,6 +47,7 @@ function QuotationCard({ lead, canEdit, compact = false, onWhatsApp }) {
   const quotation = lead.quotation;
   const canQuote = business.features.catalog || permissions.role === 'super_admin';
   if (!canQuote) return null;
+  if (discountBlocked(lead)) return <Notice tone="warning" title="Quotation blocked">Approve the discount first. You can track it in Discount approvals.</Notice>;
   if (!quotation) {
     if (!canEdit || lead.status === 'lost') return null;
     return (
@@ -105,6 +107,94 @@ function StageRail({ stages, lead, canEdit, busy, onMove }) {
         );
       })}
     </ol>
+  );
+}
+
+// What "done" means for the standard stages, shown when someone confirms them.
+const STAGE_DONE = {
+  identified: 'The customer and what they need are known.',
+  demo: 'The product demo was given to the customer.',
+  quotation: 'The quotation was prepared.',
+  approval_pending: 'The quotation was sent for approval.',
+  approval_received: 'The quotation was approved.',
+};
+
+/**
+ * Moving a lead to another stage (the stage rail, Mark won, or the board). Forward: the person ticks
+ * each stage it leaves behind as done (the current one, and any it skips). Back: they confirm the
+ * step back. Either way an optional note goes into the lead's activity with the move.
+ * onMove(body) saves and resolves true when it worked.
+ */
+export function StageMoveModal({ stages, lead, target, onClose, onMove }) {
+  const current = stages.findIndex((stage) => stage.key === lead.stage);
+  const to = stages.findIndex((stage) => stage.key === target.key);
+  const forward = to > current;
+  const toConfirm = forward ? stages.slice(Math.max(current, 0), to).filter((stage) => !stage.isWon) : [];
+  const [ticked, setTicked] = useState(() => new Set());
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const allTicked = toConfirm.every((stage) => ticked.has(stage.key));
+  const from = stages[current];
+  const reopens = lead.status !== 'open' && !target.isWon;
+
+  const toggle = (key) => setTicked((now) => {
+    const next = new Set(now);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+  const submit = async () => {
+    setBusy(true);
+    const ok = await onMove({
+      stage: target.key,
+      ...(toConfirm.length ? { stageDone: toConfirm.map((stage) => stage.key) } : {}),
+      ...(note.trim() ? { stageNote: note.trim() } : {}),
+    });
+    setBusy(false);
+    if (ok) onClose();
+  };
+
+  const title = target.isWon ? 'Close the order?' : forward ? `Move to ${target.name}?` : `Move back to ${target.name}?`;
+  const action = target.isWon ? 'Yes, close the order' : forward ? `Yes, move to ${target.name}` : `Move back to ${target.name}`;
+  return (
+    <Modal size="sm" className="stage-move" title={title} subtitle={`${leadNo(lead.number)} · ${lead.title}`} onClose={onClose}
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant={target.isWon ? 'success' : 'primary'} icon={target.isWon ? Trophy : forward ? Check : RotateCcw} loading={busy} disabled={!allTicked} onClick={submit}>{action}</Button>
+        </>
+      )}>
+      <div className="stage-move-path" aria-label={`From ${from?.name || 'no stage'} to ${target.name}`}>
+        <span className="stage-chip" style={{ '--stage': from?.color }}><i />{from?.name || 'No stage'}</span>
+        <ArrowRight size={16} aria-hidden="true" />
+        <span className="stage-chip is-target" style={{ '--stage': target.color }}><i />{target.name}</span>
+      </div>
+      {toConfirm.length > 0 && (
+        <fieldset className="stage-checks">
+          <legend>{toConfirm.length === 1 ? 'Is this stage done?' : 'Are these stages done?'}</legend>
+          {toConfirm.map((stage, index) => (
+            <label key={stage.key} className={cx('stage-check', ticked.has(stage.key) && 'on')}>
+              <input type="checkbox" checked={ticked.has(stage.key)} onChange={() => toggle(stage.key)} />
+              <span className="stage-check-box" aria-hidden="true"><Check size={13} strokeWidth={3} /></span>
+              <span className="stage-check-text">
+                <strong>{stage.name} is done</strong>
+                <small>{[index === 0 && stage.key === lead.stage ? 'The current stage' : 'Skipped on the way: tick it only if it was done', STAGE_DONE[stage.key]].filter(Boolean).join(' · ')}</small>
+              </span>
+            </label>
+          ))}
+          {!allTicked && <p className="field-hint">Tick {toConfirm.length === 1 ? 'it' : 'each one'} to move the lead on.</p>}
+        </fieldset>
+      )}
+      {!forward && (
+        <p className="stage-move-text">
+          The lead goes back to <strong>{target.name}</strong>. {stages.slice(to + 1, current + 1).filter((stage) => !stage.isWon).map((stage) => stage.name).join(', ') || 'The later stages'} will show as not done.
+        </p>
+      )}
+      {target.isWon && <Notice tone="success" icon={Trophy}>This marks the lead as won and the customer as a paying customer.</Notice>}
+      {reopens && <Notice icon={RotateCcw}>This lead is {lead.status === 'lost' ? 'marked as lost' : 'closed'}. Moving it reopens it.</Notice>}
+      <TextArea label={forward ? 'What was done? (optional)' : 'Why move back? (optional)'} rows={2} maxLength={300} value={note}
+        onChange={(event) => setNote(event.target.value)} hint="Saved with the move in the lead’s activity."
+        placeholder={target.isWon ? 'e.g. Order confirmed by email; advance received' : forward ? 'e.g. Demo given to the owner; they asked for a quotation' : 'e.g. The customer wants a second demo'} />
+    </Modal>
   );
 }
 
@@ -267,6 +357,9 @@ function CustomerCard({ customer, linkable }) {
           </li>
         )}
         {customer.altPhone && <li><Phone size={15} /><a href={`tel:${customer.altPhone}`}>{customer.altPhone}</a><span className="muted small">alternate</span></li>}
+        {(customer.phones || []).map((item) => (
+          <li key={item.number}><Phone size={15} /><a href={`tel:${item.number}`}>{item.number}</a><span className="muted small">{item.label || 'business'}</span></li>
+        ))}
         {customer.email && <li><Mail size={15} /><a href={`mailto:${customer.email}`}>{customer.email}</a></li>}
         {place && <li><MapPin size={15} /><span>{place}</span></li>}
         {customer.gstin && <li><FileText size={15} /><span className="mono">{customer.gstin}</span>{customer.gstStatus && <Badge tone={/active/i.test(customer.gstStatus) ? 'success' : 'warning'}>{customer.gstStatus}</Badge>}</li>}
@@ -363,7 +456,6 @@ function QuotePanel({ lead, canEdit, onSave, onWhatsApp }) {
 export default function LeadDetail({ id, onClose, onChanged }) {
   const { business, permissions, user } = useApp();
   const toast = useToast();
-  const confirm = useConfirm();
   const [lead, setLead] = useState(null);
   const [canEdit, setCanEdit] = useState(false);
   const [error, setError] = useState('');
@@ -371,6 +463,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState('');
   const [members, setMembers] = useState([]);
+  const [moving, setMoving] = useState(null); // the stage the lead is about to move to
   const stages = business.pipelineStages;
 
   useEffect(() => {
@@ -422,11 +515,14 @@ export default function LeadDetail({ id, onClose, onChanged }) {
     }
   };
 
-  const moveTo = async (stage) => {
-    if (stage.isWon && !(await confirm({ title: `Move to ${stage.name}?`, message: 'This marks the lead as won and the customer as a paying customer.', confirmLabel: 'Yes, order closed' }))) return;
-    const ok = await save({ stage: stage.key }, stage.isWon ? 'Order closed — lead marked as won' : `Moved to ${stage.name}`);
+  // A click on a stage (or Mark won) asks first: StageMoveModal, then this saves the move.
+  const moveTo = (stage) => { if (stage) setMoving(stage); };
+  const confirmMove = async (body) => {
+    const stage = stages.find((item) => item.key === body.stage);
+    const ok = await save(body, stage.isWon ? 'Order closed — lead marked as won' : `Moved to ${stage.name}`);
     // The demo is done: prepare the quotation straight away.
     if (ok && stage.key === 'quotation' && !lead.quotation && (business.features.catalog || permissions.role === 'super_admin')) openQuotation(id);
+    return ok;
   };
 
   const owner = useMemo(() => lead?.assignedTo, [lead]);
@@ -443,14 +539,14 @@ export default function LeadDetail({ id, onClose, onChanged }) {
         {lead.status !== 'open' && <StatusBadge status={lead.status} />}
         <div className="ld-head-actions">
           {(lead.quotation || (lead.items?.length > 0 && canEdit)) && (business.features.catalog || permissions.role === 'super_admin') && (
-            <Button variant="secondary" size="sm" icon={FileText} onClick={() => openQuotation(lead._id)}>
+            <Button variant="secondary" size="sm" icon={FileText} disabled={discountBlocked(lead)} title={discountBlocked(lead) ? 'Discount approval is required first' : undefined} onClick={() => openQuotation(lead._id)}>
               {lead.quotation ? `${quotationNumber(business, lead.quotation)} · ${QUOTATION_STATUS[lead.quotation.status].short || QUOTATION_STATUS[lead.quotation.status].label}` : 'Create quotation'}
             </Button>
           )}
           {canWhatsApp && <Button variant="secondary" size="sm" icon={MessageCircle} onClick={() => setDialog('whatsapp')}>WhatsApp</Button>}
           <Menu label="Lead actions" items={[
             canEdit && { label: 'Edit details', icon: Pencil, onClick: () => setDialog('edit') },
-            lead.quotation && { label: 'Open quotation', icon: FileText, onClick: () => openQuotation(lead._id) },
+            lead.quotation && !discountBlocked(lead) && { label: 'Open quotation', icon: FileText, onClick: () => openQuotation(lead._id) },
             canEdit && lead.status === 'open' && { label: 'Mark as lost', icon: XCircle, onClick: () => setDialog('lost') },
             canEdit && lead.status !== 'open' && { label: 'Reopen lead', icon: RotateCcw, onClick: () => save({ status: 'open' }, 'Lead reopened') },
             mayDeleteLead(user, permissions, lead) && { divider: true },
@@ -496,6 +592,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
           {!canEdit && <p className="muted small">You can view this lead. Only its owner or an Admin can change it.</p>}
         </div>
 
+        <DiscountApproval lead={lead} canEdit={canEdit} onSaved={(result) => { setLead(result.lead); setCanEdit(result.canEdit); onChanged?.(); }} />
         <Tabs value={tab} onChange={setTab} className="ld-tabs" tabs={[
           { id: 'overview', label: 'Overview' },
           { id: 'quote', label: 'Quotation', count: lead.items.length || undefined },
@@ -598,6 +695,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
       {dialog === 'lost' && lead && (
         <LostModal reasons={business.lostReasons || []} onClose={() => setDialog('')} onSubmit={(lostReason) => save({ status: 'lost', lostReason }, 'Lead marked as lost')} />
       )}
+      {moving && lead && <StageMoveModal stages={stages} lead={lead} target={moving} onClose={() => setMoving(null)} onMove={confirmMove} />}
       {dialog === 'edit' && lead && <EditLeadModal lead={lead} onClose={() => setDialog('')} onSave={save} />}
       {dialog === 'whatsapp' && lead && <WhatsAppSend lead={lead} onClose={() => setDialog('')} onSent={whatsappSent} />}
       {dialog === 'whatsapp-quotation' && lead && <WhatsAppSend lead={lead} purpose="quotation" onClose={() => setDialog('')} onSent={whatsappSent} />}

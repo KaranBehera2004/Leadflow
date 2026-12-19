@@ -11,14 +11,18 @@ OBD and more) and the quote, with GST, is worked out for them.
 | --- | --- |
 | **Super Admin** | Every business. Creates businesses, sets each one's plan, limits, features and access rules, branding, the GST lookup provider and the defaults for new businesses. Can open any business and work inside it. |
 | **Business Admin** | Everything in their business: team, settings, lead stages, catalog and prices, reports, every lead and customer. |
+| **Operational Manager** | Add and manage their own Agents / Employees, see their team's leads and customers, and approve or reject team discounts. Multiple managers are supported within a business. |
 | **Admin** | Works every lead and customer, assigns leads, adds Agents. |
 | **Agent** | Creates and works their own leads and customers. The Business Admin can let Agents see all leads, edit prices or export. |
 
 ## What is in it
 
+- **Reporting teams**: add Operational Managers in **Team**, then use **Add member** on a manager's card. Choose **New account** to create a login, or **Existing agent** to assign an active Agent / Employee who already has an account. The Business Admin also has an **Add existing agent** shortcut in Team. Existing agents keep their email, password and leads, and assigning them uses no extra seat. The Business Admin can transfer employees between managers; pending discount requests follow the employee. Existing unassigned Agents keep working and can also be assigned from **Team → Edit**. Move a manager's members before deactivating or changing that manager's role.
+- **Discount approval before quotation**: line discounts, total discounts, reduced catalog prices and negotiated plan rates automatically enter **Discount approvals** when saved. Under **Customer rates**, enter the final wallet/message/calling rate next to its read-only standard rate; the saving is calculated automatically (for example ₹1 → ₹0.95/message shows 5% off). Usage rates are separate from the monthly plan rental, and support fractions of a paise. Plan and total discounts still support % and ₹. The reporting Operational Manager or Business Admin approves or rejects a member's request; managers' own requests go to the Business Admin. Business Admin discounts record their authorisation immediately. Rejection requires a reason. Until approval, the server blocks quotation creation, preview, finalisation, PDF download, WhatsApp quotation sharing and moving into quotation/later stages. Changing approved pricing requires approval again, even if quotation approval is switched off. Decisions are recorded in lead activity.
+
 - **Leads** in two kinds: *JustConnect* (built from catalog plans) and *Others* (any requirement with an estimated value). List or board view, filters, search, CSV export.
 - **Deleting leads**: the Business Admin deletes any lead; Admins any lead and Agents their own, unless the Business Admin switches that off (Settings → Access rules). A deleted lead disappears from the business and waits in the Super Admin's **Deleted leads**, which shows who deleted it and why; the Super Admin restores it or deletes it permanently.
-- **Stages**: Identified → Product demo → Quotation → Approval pending → Approval received → Order closed. Order closed is the "won" stage. Lost is separate and needs a reason. Business Admins can rename, recolour, reorder and add stages.
+- **Stages**: Identified → Product demo → Quotation → Approval pending → Approval received → Order closed. Order closed is the "won" stage. Lost is separate and needs a reason. Business Admins can rename, recolour, reorder and add stages. Moving a lead (a click on its stage, **Mark won**, or a drop on the board) asks first: going forward, each stage left behind (the current one and any skipped) must be ticked as done; an optional note is saved with the move in the lead's history.
 - **Customers** with full business, GST, contact and address details. Typing a GSTIN checks it and fills the business name, PAN, GST status and address (see GST auto-fill). Whatever an agent saves, the Business Admin sees.
 - **Follow-ups**: overdue, today and upcoming lists, with call/WhatsApp buttons and "log and plan next".
 - **Quotations**: a printable A4 quotation for every lead (Print → Save as PDF), using the business's address, terms and bank details.
@@ -56,7 +60,7 @@ The deployed app opens at **https://leadflow-app-git-main-karanbehera844-7153.ve
 | `CLIENT_URL` | Where the screens run: `https://leadflow-app-git-main-karanbehera844-7153.vercel.app`. Separate multiple allowed origins with commas. |
 | `PORT` | API port, `5051` by default. |
 | `SECRETS_KEY` | Optional. Encrypts the GST provider key and each business's WhatsApp key in the database, and signs quotation links; defaults to `JWT_SECRET`, so without it a new `JWT_SECRET` means entering those keys again. |
-| `WHATSAPP_API_URL` | Optional. The JustConnect WhatsApp business API; `https://waba-1eu9.onrender.com/api/v1` by default. |
+| `WHATSAPP_API_URL` | Optional. The JustConnect WhatsApp business API; `https://api-chat.justconnect.biz/api/v1` by default (the WABA server on AWS since 10 Dec 2026). |
 | `PUBLIC_API_URL` | Optional. This API's public address (for example `https://leadflow-api-z5do.onrender.com`), used in quotation links sent in WhatsApp templates. Without it the address the request came in on is used. |
 
 If the screens are served from somewhere other than the default, set `VITE_API_URL` (for example `https://api.yourdomain.com/api/v1`) when building the client.
@@ -123,7 +127,7 @@ A business sends WhatsApp from LeadFlow through its JustConnect WhatsApp account
 
 1. In the WhatsApp app, **Integrations → API keys**: make a key with *Add and update customers*, *Read templates* and *Send messages*, limited to the number to send from.
 2. In LeadFlow, the Business Admin pastes it in **Settings → WhatsApp** and picks the **Send from** number. The key is stored encrypted and never shown again.
-3. Whoever may change a lead sees **WhatsApp** on it: a message, or an approved template with its blanks filled in. An approved quotation has **WhatsApp** on its card and **Send on WhatsApp** in the studio: the PDF goes directly.
+3. Whoever may change a lead sees **WhatsApp** on it, with three tabs: **Message**, **Template** (an approved template with its blanks filled in) and **Quotation** (only once the quotation is approved; a draft or one waiting for approval says so). **To** lists every number saved on the customer (WhatsApp, mobile, alternate and the **Business numbers** added in the customer form) or takes another one. An approved quotation also has **WhatsApp** on its card and **Send on WhatsApp** in the studio. Once sent, the window shows a green tick with what went, to which number, from which, and when.
 
 WhatsApp allows free messages and the PDF only within 24 hours after the customer last messaged the number. After that the window switches to templates; for a quotation, a template with a **Document** heading carries the PDF through a signed link that works for 7 days (`/api/v1/shared/quotations/…`). Templates are made in the WhatsApp app and appear in LeadFlow once approved. Each send adds the customer in the WhatsApp app (tagged *LeadFlow*) and notes it in the lead's history; replies arrive in the WhatsApp app's Inbox.
 

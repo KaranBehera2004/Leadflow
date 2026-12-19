@@ -5,6 +5,7 @@ import { canEditLead, canSeeLead, isOwner, leadScope, permissionsFor, quotationN
 import { pickCatalogSettings, pickQuotationSettings, quotationSettingsOf, workspaceView } from '../lib/business.js';
 import { badRequest, escapeRegex, forbidden, isId, notFound, str, wrap } from '../lib/http.js';
 import { PEOPLE, populateLead } from '../lib/leadView.js';
+import { assertDiscountApproved } from '../lib/discountApproval.js';
 import {
   followStage, numberText, pdfFileName, personName, pickQuotationFields, quotationAssets, quotationContent, sampleContent,
 } from '../lib/quotation.js';
@@ -25,9 +26,10 @@ const ownersOnly = (req, res, next) => (isOwner(req.user) ? next() : next(forbid
 
 async function loadLead(req, { edit = false } = {}) {
   if (!isId(req.params.id)) throw notFound('Lead not found.');
-  const lead = await Lead.findOne({ _id: req.params.id, business: req.business._id });
+  const lead = await Lead.findOne({ _id: req.params.id, business: req.business._id }).select('+discountApproval.snapshot');
   if (!lead || !canSeeLead(req, lead)) throw notFound('Lead not found.');
   if (edit && !canEditLead(req, lead)) throw forbidden('You can only work on quotations of your own leads.');
+  assertDiscountApproved(lead);
   return lead;
 }
 

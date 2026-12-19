@@ -9,6 +9,7 @@ import { navigate } from '../lib/router';
 import { HISTORY_TEXT, INTRO_PLACEHOLDERS, QUOTATION_STATUS, latestVersion, quotationNumber } from '../lib/quotation';
 import { discountText, lineAmount, lineDiscount } from '../lib/quote';
 import { NegotiatedNote, discountName } from '../components/QuoteEditor';
+import { DiscountApproval, discountBlocked } from '../components/DiscountApproval';
 import PdfPreview from '../components/PdfPreview';
 import QuoteLinesModal from '../components/QuoteLinesModal';
 import WhatsAppSend, { whatsappReady } from '../components/WhatsAppSend';
@@ -191,7 +192,7 @@ export default function QuotationStudio({ id }) {
     (async () => {
       try {
         let result = await api.leads.get(id);
-        if (!result.lead.quotation && result.canEdit && result.lead.status !== 'lost') {
+        if (!result.lead.quotation && result.canEdit && result.lead.status !== 'lost' && !discountBlocked(result.lead)) {
           result = await api.quotations.start(id);
           bumpData();
         }
@@ -298,6 +299,11 @@ export default function QuotationStudio({ id }) {
     );
   }
   if (!lead) return <Spinner label="Opening the quotation…" />;
+  if (discountBlocked(lead)) return <div className="qs-page">
+    <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate(`/leads/${lead._id}`)}>Back to lead</Button>
+    <DiscountApproval lead={lead} canEdit={canEdit} onSaved={apply} />
+    <Notice tone="warning" title="Quotation is blocked">The discount must be approved before preparing or sending this quotation.</Notice>
+  </div>;
   if (!quotation) {
     return (
       <div className="qs-page">

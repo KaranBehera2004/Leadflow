@@ -3,6 +3,7 @@ export function notFound(req, res) {
 }
 
 export function errorHandler(error, req, res, next) { // eslint-disable-line no-unused-vars
+  if (error.name === 'VersionError') return res.status(409).json({ message: 'This lead changed while you were working. Reload it and try again.' });
   if (error.name === 'ValidationError') {
     const details = Object.values(error.errors).map((item) => item.message);
     return res.status(400).json({ message: details[0] || 'Some details are not valid.', details });
