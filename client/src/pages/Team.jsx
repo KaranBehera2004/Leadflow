@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Plus, ShieldCheck, UserRoundCog, UsersRound } from 'lucide-react';
+import { Pencil, Plus, ShieldCheck, Trash2, UserRoundCog, UsersRound } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp } from '../lib/context';
 import { count, dateLong, inr, personName, relative } from '../lib/format';
 import { ROLE_INFO, ROLE_LABELS } from '../lib/meta';
-import { MemberModal } from '../components/MemberModal';
+import { DeleteMemberModal, MemberModal } from '../components/MemberModal';
 import { Avatar, Badge, Button, EmptyState, IconButton, Notice, PageHeader, Spinner, cx } from '../components/ui';
 
 const ROLE_TONES = { business_admin: 'accent', operational_manager: 'info', admin: 'info', agent: 'neutral' };
@@ -15,6 +15,7 @@ export default function Team() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const [managerFilter, setManagerFilter] = useState('');
 
   const load = () => api.users.list().then((result) => { setData(result); setError(''); }).catch((err) => setError(err.message));
@@ -27,6 +28,8 @@ export default function Team() {
   const active = data.users.filter((member) => member.isActive);
   const seatsLeft = Math.max((data.limit || 0) - (data.activeCount ?? active.length), 0);
   const managers = data.managers || [];
+  const activeAdmins = active.filter((member) => member.role === 'business_admin').length;
+  const isLastAdmin = (member) => member.role === 'business_admin' && member.isActive && activeAdmins <= 1;
   const visible = data.users.filter((member) => !managerFilter || member._id === managerFilter || String(member.reportsTo?._id || member.reportsTo) === managerFilter);
 
   return (
@@ -79,6 +82,7 @@ export default function Team() {
               <tbody>
                 {visible.map((member) => {
                   const canChange = roles.includes(member.role) && (user.role !== 'operational_manager' || String(member.reportsTo) === user._id);
+                  const lastAdmin = isLastAdmin(member);
                   return (
                     <tr key={member._id} className={cx(!member.isActive && 'inactive')}>
                       <td>
@@ -100,7 +104,11 @@ export default function Team() {
                       <td className="num">{inr(member.stats?.openValue)}</td>
                       <td className="num">{member.stats?.won ? <>{inr(member.stats.wonValue)}<span className="muted"> · {member.stats.won}</span></> : <span className="muted">—</span>}</td>
                       <td className="muted nowrap" title={member.lastLoginAt ? dateLong(member.lastLoginAt) : undefined}>{member.lastLoginAt ? relative(member.lastLoginAt) : 'Never'}</td>
-                      <td className="actions-cell">{canChange && <IconButton icon={Pencil} size="sm" label={`Edit ${member.firstName}`} onClick={() => setEditing({ member })} />}</td>
+                      <td className="actions-cell">{canChange && <span className="row-actions">
+                        <IconButton icon={Pencil} size="sm" label={`Edit ${member.firstName}`} onClick={() => setEditing({ member })} />
+                        {member._id !== user._id && <IconButton icon={Trash2} size="sm" tone="danger" disabled={lastAdmin}
+                          label={lastAdmin ? 'The only active Business Admin cannot be deleted. Add another one first.' : `Delete ${member.firstName}`} onClick={() => setDeleting(member)} />}
+                      </span>}</td>
                     </tr>
                   );
                 })}
@@ -116,8 +124,10 @@ export default function Team() {
         <MemberModal member={editing.member} roles={roles} selfId={user._id} managers={managers} members={data.users}
           initialMode={editing.mode} canCreate={seatsLeft > 0}
           defaultReportsTo={editing.reportsTo || (user.role === 'operational_manager' ? user._id : '')} lockManager={user.role === 'operational_manager'} onClose={() => setEditing(null)}
-          onSaved={() => { load(); bumpData(); }} />
+          onSaved={() => { load(); bumpData(); }}
+          onDelete={editing.member && !isLastAdmin(editing.member) ? (member) => { setEditing(null); setDeleting(member); } : undefined} />
       )}
+      {deleting && <DeleteMemberModal member={deleting} members={data.users} onClose={() => setDeleting(null)} onDeleted={() => { load(); bumpData(); }} />}
     </div>
   );
 }

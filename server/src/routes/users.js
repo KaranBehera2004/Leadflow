@@ -2,15 +2,35 @@ import { Router } from 'express';
 import { BUSINESS_ROLES } from '../config/defaults.js';
 import { protect, workspace } from '../middleware/auth.js';
 import { isManager, teamIds } from '../lib/access.js';
+import { resolveOwner } from '../lib/customers.js';
 import { badRequest, forbidden, isId, notFound, str, wrap } from '../lib/http.js';
+import { personName } from '../lib/quotation.js';
+import Customer from '../models/Customer.js';
 import Lead from '../models/Lead.js';
 import User from '../models/User.js';
 
 const router = Router();
 router.use(protect, workspace);
 
+const EMAIL = /^\S+@\S+\.\S+$/;
+
 // Business Admins manage every role; Operational Managers manage only their own Agents.
 const rolesManagedBy = (user) => (['super_admin', 'business_admin'].includes(user.role) ? BUSINESS_ROLES : ['admin', 'operational_manager'].includes(user.role) ? ['agent'] : []);
+
+// The member named in the address, if the signed-in person may change or delete them.
+async function manageableMember(req, verb) {
+  if (!isId(req.params.id)) throw notFound('Team member not found.');
+  const user = await User.findOne({ _id: req.params.id, business: req.business._id, deletedAt: null });
+  if (!user) throw notFound('Team member not found.');
+  if (req.user.role === 'operational_manager' && String(user.reportsTo) !== String(req.user._id)) throw forbidden('You can manage only your own team members.');
+  if (!rolesManagedBy(req.user).includes(user.role)) throw forbidden(req.user.role === 'admin' ? `Admins can ${verb} Agents only.` : `You cannot ${verb} this team member.`);
+  return user;
+}
+
+// Agents / Employees who report to this manager (inactive ones too; deleted ones are gone from the team).
+const reportsOf = (req, user) => (user.role === 'operational_manager'
+  ? User.countDocuments({ business: req.business._id, reportsTo: user._id, role: 'agent', deletedAt: null })
+  : Promise.resolve(0));
 
 async function reportingManager(req, role, requested, current = null) {
   if (role !== 'agent') return null;
@@ -45,7 +65,7 @@ router.get('/', wrap(async (req, res) => {
     return res.json({ users });
   }
   const [users, stats] = await Promise.all([
-    User.find({ business: req.business._id, ...(req.user.role === 'operational_manager' ? { _id: { $in: teamIds(req) } } : {}) }).sort({ isActive: -1, firstName: 1, lastName: 1 }),
+    User.find({ business: req.business._id, deletedAt: null, ...(req.user.role === 'operational_manager' ? { _id: { $in: teamIds(req) } } : {}) }).sort({ isActive: -1, firstName: 1, lastName: 1 }),
     memberStats(req.business._id),
   ]);
   return res.json({
@@ -65,7 +85,7 @@ router.post('/', wrap(async (req, res) => {
   const email = str(req.body.email, 160).toLowerCase();
   const password = String(req.body.password || '');
   if (!firstName || !email) throw badRequest('Enter a name and an email address.');
-  if (!/^\S+@\S+\.\S+$/.test(email)) throw badRequest('Enter a valid email address.');
+  if (!EMAIL.test(email)) throw badRequest('Enter a valid email address.');
   if (password.length < 8) throw badRequest('Use a password of at least 8 characters.');
   const active = await User.countDocuments({ business: req.business._id, isActive: true });
   if (active >= (req.business.limits?.users || 25)) throw badRequest(`This business has reached its limit of ${req.business.limits.users} active users. The Super Admin can raise it.`);
@@ -76,17 +96,13 @@ router.post('/', wrap(async (req, res) => {
 }));
 
 router.patch('/:id', wrap(async (req, res) => {
-  if (!isId(req.params.id)) throw notFound('Team member not found.');
-  const user = await User.findOne({ _id: req.params.id, business: req.business._id });
-  if (!user) throw notFound('Team member not found.');
-  if (req.user.role === 'operational_manager' && String(user.reportsTo) !== String(req.user._id)) throw forbidden('You can manage only your own team members.');
+  const user = await manageableMember(req, 'change');
   const manageable = rolesManagedBy(req.user);
-  if (!manageable.includes(user.role)) throw forbidden(req.user.role === 'admin' ? 'Admins can change Agents only.' : 'You cannot change this team member.');
   const self = String(user._id) === String(req.user._id);
   const { firstName, lastName, phone, role, isActive, password } = req.body;
   if (req.body.reportsTo && (role ?? user.role) !== 'agent') throw badRequest('Only Agents / Employees can be assigned to an Operational Manager.');
   if (user.role === 'operational_manager' && (isActive === false || (role !== undefined && role !== 'operational_manager'))
-    && await User.exists({ business: req.business._id, reportsTo: user._id, role: 'agent' })) {
+    && await reportsOf(req, user)) {
     throw badRequest('Move this manager\'s members to another Operational Manager before deactivating or changing their role.');
   }
 
@@ -95,6 +111,14 @@ router.patch('/:id', wrap(async (req, res) => {
     user.firstName = str(firstName, 60);
   }
   if (lastName !== undefined) user.lastName = str(lastName, 60);
+  // The sign-in email. Sessions already open stay signed in; the next sign-in uses the new email.
+  if (req.body.email !== undefined) {
+    const email = str(req.body.email, 160).toLowerCase();
+    if (!email) throw badRequest('The email cannot be empty.');
+    if (!EMAIL.test(email)) throw badRequest('Enter a valid email address.');
+    if (email !== user.email && await User.exists({ email, _id: { $ne: user._id } })) throw badRequest('Another account already uses this email address.');
+    user.email = email;
+  }
   if (phone !== undefined) user.phone = str(phone, 20);
   if (role !== undefined && role !== user.role) {
     if (self) throw badRequest('You cannot change your own role.');
@@ -123,6 +147,68 @@ router.patch('/:id', wrap(async (req, res) => {
   }
   await user.save();
   return res.json({ user });
+}));
+
+// What deleting this member hands over: their open leads, their customers, and (a manager) their team.
+router.get('/:id/handover', wrap(async (req, res) => {
+  const user = await manageableMember(req, 'delete');
+  const [openLeads, customers, agents] = await Promise.all([
+    Lead.countDocuments({ business: req.business._id, assignedTo: user._id, status: 'open' }),
+    Customer.countDocuments({ business: req.business._id, owner: user._id }),
+    reportsOf(req, user),
+  ]);
+  return res.json({ openLeads, customers, agents });
+}));
+
+// Deletes a member from the team. Their open leads and customers move to `moveTo` (an active member,
+// or nobody when empty), and a manager's Agents / Employees to `moveTeamTo`. The account cannot sign
+// in again, its seat and email are free for someone new, and past lead history keeps the name.
+router.delete('/:id', wrap(async (req, res) => {
+  const user = await manageableMember(req, 'delete');
+  const body = req.body || {};
+  if (String(user._id) === String(req.user._id)) throw badRequest('You cannot delete your own account.');
+  if (user.role === 'business_admin' && user.isActive
+    && !(await User.exists({ business: req.business._id, role: 'business_admin', isActive: true, _id: { $ne: user._id } }))) {
+    throw badRequest('A business needs at least one active Business Admin. Add another one first.');
+  }
+
+  let moveTo = null;
+  if (body.moveTo) {
+    if (String(body.moveTo) === String(user._id)) throw badRequest('Choose someone else to take over their leads.');
+    moveTo = await resolveOwner(req, body.moveTo);
+  }
+  const agents = await reportsOf(req, user);
+  let moveTeamTo = null;
+  if (agents) {
+    const others = `${user.firstName}'s ${agents === 1 ? 'team member' : `${agents} team members`}`;
+    if (!body.moveTeamTo) throw badRequest(`Choose the Operational Manager who takes over ${others}.`);
+    if (String(body.moveTeamTo) === String(user._id)) throw badRequest(`Choose another Operational Manager for ${others}.`);
+    moveTeamTo = await reportingManager(req, 'agent', body.moveTeamTo);
+  }
+
+  const business = req.business._id;
+  const name = personName(user);
+  const taker = moveTo ? await User.findById(moveTo).select('firstName lastName').lean() : null;
+  const now = new Date();
+  const [leads, customers] = await Promise.all([
+    Lead.updateMany({ business, assignedTo: user._id, status: 'open' }, {
+      $set: { assignedTo: moveTo },
+      $push: { activities: {
+        type: 'assignment',
+        text: taker ? `Assigned to ${personName(taker)}, as ${name} was deleted from the team` : `Unassigned, as ${name} was deleted from the team`,
+        actor: req.user._id, createdAt: now, updatedAt: now,
+      } },
+    }),
+    Customer.updateMany({ business, owner: user._id }, { $set: { owner: moveTo } }),
+  ]);
+  // Deleted Agents move too, so the new manager still sees their closed leads.
+  if (moveTeamTo) await User.updateMany({ business, reportsTo: user._id, role: 'agent' }, { $set: { reportsTo: moveTeamTo } });
+
+  Object.assign(user, {
+    deletedAt: now, deletedBy: req.user._id, deletedEmail: user.email, email: `deleted.${user._id}@removed.invalid`, isActive: false,
+  });
+  await user.save();
+  return res.json({ moved: { leads: leads.modifiedCount, customers: customers.modifiedCount, agents }, to: taker ? personName(taker) : '' });
 }));
 
 export default router;

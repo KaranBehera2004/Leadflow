@@ -18,7 +18,7 @@ const slugify = (value = '') => value.toLowerCase().trim().replace(/[^a-z0-9]+/g
 
 async function statsFor(ids) {
   const [members, leads, customers, products] = await Promise.all([
-    User.aggregate([{ $match: { business: { $in: ids } } }, { $group: { _id: '$business', total: { $sum: 1 }, active: { $sum: { $cond: ['$isActive', 1, 0] } } } }]),
+    User.aggregate([{ $match: { business: { $in: ids }, deletedAt: null } }, { $group: { _id: '$business', total: { $sum: 1 }, active: { $sum: { $cond: ['$isActive', 1, 0] } } } }]),
     Lead.aggregate([{ $match: { business: { $in: ids } } }, {
       $group: {
         _id: '$business',
@@ -112,7 +112,7 @@ router.get('/:id', wrap(async (req, res) => {
   if (!business) throw notFound('Business not found.');
   const [stats, members] = await Promise.all([
     statsFor([business._id]),
-    User.find({ business: business._id }).sort({ role: 1, firstName: 1 }),
+    User.find({ business: business._id, deletedAt: null }).sort({ role: 1, firstName: 1 }),
   ]);
   return res.json({ business: { ...workspaceView(business), stats: stats(business._id) }, members });
 }));

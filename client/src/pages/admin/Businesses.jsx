@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Building, Copy, Eye, EyeOff, LayoutGrid, Pencil, Plus, RefreshCw, Search, SquareDashed, UserRoundPlus, X } from 'lucide-react';
+import { ArrowRight, Building, Copy, Eye, EyeOff, LayoutGrid, Pencil, Plus, RefreshCw, Search, SquareDashed, Trash2, UserRoundPlus, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApp, useToast } from '../../lib/context';
 import { count, dateLong, inr, inrCompact, personName, relative } from '../../lib/format';
@@ -7,7 +7,7 @@ import { FEATURES, ROLE_LABELS, RULES, SUBSCRIPTION_LABELS } from '../../lib/met
 import { navigate } from '../../lib/router';
 import { BusinessMark } from '../../components/Brand';
 import { SwitchList } from '../../components/editors';
-import { MemberModal } from '../../components/MemberModal';
+import { DeleteMemberModal, MemberModal } from '../../components/MemberModal';
 import {
   Avatar, Badge, Button, Card, Drawer, EmptyState, IconButton, Input, Modal, Notice, PageHeader, Select, Spinner, Tabs, Toggle, cx,
 } from '../../components/ui';
@@ -146,6 +146,7 @@ function ManageDrawer({ id, onClose, onChanged }) {
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [member, setMember] = useState(null);
+  const [deleting, setDeleting] = useState(null);
 
   const load = () => api.businesses.get(id).then((result) => {
     setData(result);
@@ -176,6 +177,8 @@ function ManageDrawer({ id, onClose, onChanged }) {
   const business = data?.business;
   const stats = business?.stats || {};
   const setDraftField = (patch) => setDraft((existing) => ({ ...existing, ...patch }));
+  const activeAdmins = (data?.members || []).filter((item) => item.role === 'business_admin' && item.isActive).length;
+  const isLastAdmin = (item) => item.role === 'business_admin' && item.isActive && activeAdmins <= 1;
 
   const header = (
     <div className="ld-head">
@@ -266,7 +269,11 @@ function ManageDrawer({ id, onClose, onChanged }) {
                           <td><span className="member-cell"><Avatar name={personName(item)} size="sm" /><span><strong>{personName(item)}</strong><small>{item.email}</small></span></span></td>
                           <td><Badge tone={item.role === 'business_admin' ? 'accent' : item.role === 'admin' ? 'info' : 'neutral'}>{ROLE_LABELS[item.role]}</Badge>{!item.isActive && <Badge tone="danger" className="ml-1">Inactive</Badge>}</td>
                           <td className="muted">{item.lastLoginAt ? relative(item.lastLoginAt) : 'Never'}</td>
-                          <td className="actions-cell"><IconButton icon={Pencil} size="sm" label={`Edit ${item.firstName}`} onClick={() => setMember({ member: item })} /></td>
+                          <td className="actions-cell"><span className="row-actions">
+                            <IconButton icon={Pencil} size="sm" label={`Edit ${item.firstName}`} onClick={() => setMember({ member: item })} />
+                            <IconButton icon={Trash2} size="sm" tone="danger" disabled={isLastAdmin(item)}
+                              label={isLastAdmin(item) ? 'The only active Business Admin cannot be deleted. Add another one first.' : `Delete ${item.firstName}`} onClick={() => setDeleting(item)} />
+                          </span></td>
                         </tr>
                       ))}
                     </tbody>
@@ -279,8 +286,10 @@ function ManageDrawer({ id, onClose, onChanged }) {
       )}
       {member && (
         <MemberModal member={member.member} roles={BUSINESS_ROLES} business={id} selfId={user._id} onClose={() => setMember(null)}
-          onSaved={() => { load(); onChanged(); }} />
+          onSaved={() => { load(); onChanged(); }}
+          onDelete={member.member && !isLastAdmin(member.member) ? (item) => { setMember(null); setDeleting(item); } : undefined} />
       )}
+      {deleting && <DeleteMemberModal member={deleting} members={data.members} business={id} onClose={() => setDeleting(null)} onDeleted={() => { load(); onChanged(); }} />}
     </Drawer>
   );
 }

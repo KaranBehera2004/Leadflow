@@ -3309,6 +3309,28 @@ tr.inactive td {
 .existing-agent-summary { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); overflow-wrap: anywhere; }
 .existing-agent-summary span, .existing-agent-summary small { color: var(--muted); font-size: 12px; }
 
+/* Team: edit window's delete button (left of the footer) and the delete window. */
+.actions-cell .row-actions { justify-content: flex-end; }
+.modal-foot .modal-foot-start { margin-right: auto; }
+@media (max-width: 480px) { .modal-foot .modal-foot-start { flex-basis: 100%; margin-right: 0; justify-content: flex-start; } }
+.btn-ghost.btn-ghost-danger { color: var(--bad); }
+.btn-ghost.btn-ghost-danger:hover:not(:disabled) { background: var(--bad-soft); color: var(--bad-strong); }
+.member-delete-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 12px 14px 12px 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.member-delete-none { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+.member-delete-alt { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.member-delete-alt b { color: var(--ink); font-weight: 600; }
+
 .role-option {
   display: grid;
   gap: 3px;
