@@ -15,6 +15,12 @@ const userSchema = new mongoose.Schema({
   reportsTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   isActive: { type: Boolean, default: true },
   lastLoginAt: Date,
+  // Deleted from the team (routes/users.js): hidden from Team and every picker, cannot sign in, and the
+  // email is freed for a new account (the old one is kept in deletedEmail). The record stays, so past
+  // lead history and closed leads still show the person's name.
+  deletedAt: { type: Date, default: null },
+  deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  deletedEmail: { type: String, trim: true, lowercase: true, default: '' },
 }, { timestamps: true });
 
 userSchema.index({ business: 1, role: 1 });

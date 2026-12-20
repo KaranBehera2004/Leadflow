@@ -134,6 +134,8 @@ export const api = {
     list: (business) => get('/users', undefined, { business }),
     create: (body, business) => post('/users', body, { business }),
     update: (id, body, business) => patch(`/users/${id}`, body, { business }),
+    handover: (id, business) => get(`/users/${id}/handover`, undefined, { business }),
+    remove: (id, body, business) => request(`/users/${id}`, { method: 'DELETE', body, business }),
   },
   catalog: {
     get: (all = false) => get('/catalog', all ? { all: 1 } : undefined),

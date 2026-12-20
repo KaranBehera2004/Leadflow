@@ -111,7 +111,9 @@ test('Employee leads reach their manager and Business Admin, with team isolation
   assert.equal((await ok('manager', '/dashboard/reports')).totals.created, 1);
   const otherDashboard = await ok('managerB', '/dashboard');
   assert.equal(otherDashboard.metrics.openCount, 0);
-  assert.equal(otherDashboard.team.length, 0);
+  // The dashboard lists the manager's own team (even with no leads), never another team's people.
+  assert.deepEqual(otherDashboard.team.map((person) => String(person._id)).sort(), [String(managerB._id), String(agentB._id)].sort());
+  assert.equal(otherDashboard.team.reduce((total, person) => total + person.open, 0), 0);
   assert.equal((await request('manager', '/leads', leadBody([line()], { assignedTo: agentB._id }))).status, 400);
 });
 
