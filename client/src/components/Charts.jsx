@@ -113,6 +113,53 @@ export function ColumnChart({ data, formatTick = (value) => value, integer = tru
   );
 }
 
+// Two or three series side by side in each period, on one count axis (never a second
+// axis). Series colours come from tokens (--series-1, --series-2), so dark mode has its own
+// steps. Only every few period names are written when there are many.
+export function GroupedColumns({ data, series, label, height = 200, formatTick = (value) => value }) {
+  const tip = useTip();
+  const max = Math.max(0, ...data.flatMap((item) => item.values));
+  const ticks = niceTicks(max, true);
+  const top = ticks.at(-1) || 1;
+  const every = Math.max(1, Math.ceil(data.length / 12));
+  const lines = (item) => [item.label, ...series.map((entry, index) => `${entry.label}: ${entry.format ? entry.format(item.values[index]) : item.values[index]}`), ...(item.detail || [])];
+  return (
+    <div className="columns gcols" ref={tip.box} role="img" aria-label={label}>
+      <div className="columns-plot" style={{ height }}>
+        <div className="columns-grid" aria-hidden="true">
+          {[...ticks].reverse().map((tick) => <div key={tick} className="columns-gridline"><span>{formatTick(tick)}</span></div>)}
+        </div>
+        <div className="columns-bars">
+          {data.map((item) => (
+            <div key={item.key} className="columns-slot gcols-slot" tabIndex={0}
+              onMouseEnter={(event) => tip.show(event, lines(item))} onMouseLeave={tip.hide}
+              onFocus={(event) => tip.show(event, lines(item))} onBlur={tip.hide}>
+              {series.map((entry, index) => (
+                <span key={entry.key} className="gcols-bar" style={{ height: `${(item.values[index] / top) * 100}%`, background: entry.color }} />
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="columns-axis" aria-hidden="true">
+        {data.map((item, index) => <span key={item.key}>{index % every === 0 || index === data.length - 1 ? item.short || item.label : ''}</span>)}
+      </div>
+      {tip.node}
+    </div>
+  );
+}
+
+// The key for a chart with more than one series: a swatch and the name, in text colours.
+export function ChartLegend({ series }) {
+  return (
+    <ul className="chart-legend">
+      {series.map((entry) => (
+        <li key={entry.key}><i style={{ background: entry.color }} aria-hidden="true" />{entry.label}{entry.total !== undefined && <b>{entry.total}</b>}</li>
+      ))}
+    </ul>
+  );
+}
+
 // A card that can swap its chart for the same numbers as a table.
 export function ChartCard({ title, subtitle, table, children, actions, className }) {
   const [asTable, setAsTable] = useState(false);

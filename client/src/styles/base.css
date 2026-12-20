@@ -24,8 +24,8 @@
   --radius: 10px;
   --radius-lg: 14px;
 
-  --sidebar-w: 256px;
-  --topbar-h: 60px;
+  --sidebar-w: 260px;
+  --topbar-h: 64px;
   --page-pad: 28px;
 }
 
@@ -39,11 +39,23 @@
   --faint: #94a3b8;
   --line: #e4e8ef;
   --line-strong: #d3d9e3;
-  --canvas: #f3f5f8;
+  --frame: #f0f2f5; /* behind the sidebar and the page sheet */
+  --canvas: #f7f8fa; /* the page sheet */
+  --sheet-line: #e9edef;
   --surface: #ffffff;
   --surface-2: #f8fafc;
   --hover: #f1f4f8;
   --ink-contrast: #ffffff; /* text on an --ink fill */
+
+  /* The sidebar. */
+  --sb-ink: #111b21;
+  --sb-text: #3b4a54;
+  --sb-muted: #667781;
+  --sb-hover: #f5f6f6;
+  --sb-active: #e5e9ec;
+  --sb-badge: #e3e7ea;
+  --sb-card: #ffffff;
+  --sb-line: #e9edef;
 
   --accent-strong: var(--accent-deep); /* accent text and borders */
   --accent-soft: var(--accent-tint);
@@ -69,8 +81,9 @@
   --bad-fill: #dc2626;
   --bad-fill-hover: #b91c1c;
 
-  /* Single-series chart colour (validated blue; never the brand accent). */
+  /* Chart series colours (validated blue, then amber; never the brand accent). */
   --series-1: #257de0;
+  --series-2: #d9771a;
   --series-track: #eef2f7;
 
   /* Fixed component colours. */
@@ -103,8 +116,7 @@
 }
 
 /* Dark theme: the sun/moon button sets data-theme on <html> (lib/theme.js), and
-   index.html applies the saved choice before the first paint. The navy sidebar is
-   the same in both themes. */
+   index.html applies the saved choice before the first paint. */
 :root[data-theme='dark'] {
   color-scheme: dark;
 
@@ -114,11 +126,22 @@
   --faint: #6e7d96;
   --line: #24314a;
   --line-strong: #31405e;
-  --canvas: #0a101d;
+  --frame: #070c17;
+  --canvas: #0b1220;
+  --sheet-line: #1d2940;
   --surface: #121b2d;
   --surface-2: #162135;
   --hover: #1c2840;
   --ink-contrast: #0a101d;
+
+  --sb-ink: #eef2f8;
+  --sb-text: #c3cde0;
+  --sb-muted: #8391ab;
+  --sb-hover: rgba(255, 255, 255, 0.045);
+  --sb-active: rgba(255, 255, 255, 0.085);
+  --sb-badge: rgba(255, 255, 255, 0.1);
+  --sb-card: #111a2c;
+  --sb-line: #222f47;
 
   --accent-strong: color-mix(in srgb, var(--accent) 70%, #fff);
   --accent-soft: color-mix(in srgb, var(--accent) 15%, var(--surface));
@@ -144,6 +167,7 @@
   --bad-fill-hover: #b91c1c;
 
   --series-1: #3d8fee;
+  --series-2: #f0a040;
   --series-track: #1c2840;
 
   --sunken: #0d1526;

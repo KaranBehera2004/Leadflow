@@ -6,29 +6,51 @@ import { addressLines, longDate, rupeesInWords } from './words.js';
 
 // Draws a quotation as a PDF (pdfkit, Inter font so ₹ prints) from a content object
 // (lib/quotation.js quotationContent) and the business's design (Business.quotationSettings).
-// Three layouts, all flat colours: modern (an accent band and filled table head), classic (ruled
-// grid, grey head) and minimal (hairlines only). Every page gets the footer; drafts get a
-// watermark across each page so they can't pass for an approved quotation.
+// Ten layouts (STYLES), all flat colours, each with its own top, party block, table head and total:
+// modern, classic, minimal, banner, corporate, elegant, stripe, boxed, letterhead and soft.
+// Every page gets the footer; drafts get a watermark across each page so they can't pass for an
+// approved quotation.
 
 const FONTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../assets/fonts');
 const F = { regular: 'Inter', semi: 'Inter-SemiBold', bold: 'Inter-Bold' };
 const INK = '#0f172a';
+const DARK = '#1e293b'; // corporate: the header block, table head and total
 const TEXT = '#334155';
 const MUTED = '#64748b';
 const LINE = '#e2e8f0';
+const GREY = '#f1f5f9';
 const HEX = /^#[0-9a-f]{6}$/i;
 
+const channels = (hex) => [16, 8, 0].map((shift) => (parseInt(hex.slice(1), 16) >> shift) & 255);
+const toHex = (values) => `#${values.map((value) => Math.round(value).toString(16).padStart(2, '0')).join('')}`;
 /** `hex` mixed with white: amount 0.9 is a pale tint of it. Flat colour, no gradient. */
-function tint(hex, amount) {
-  const value = parseInt(hex.slice(1), 16);
-  const channel = (shift) => Math.round(((value >> shift) & 255) + (255 - ((value >> shift) & 255)) * amount);
-  return `#${[16, 8, 0].map((shift) => channel(shift).toString(16).padStart(2, '0')).join('')}`;
+const tint = (hex, amount) => toHex(channels(hex).map((value) => value + (255 - value) * amount));
+/** `hex` mixed with black: amount 0.4 is a deeper shade of it. */
+const shade = (hex, amount) => toHex(channels(hex).map((value) => value * (1 - amount)));
+/** How light a colour looks, 0 (black) to 1 (white). */
+function lightness(hex) {
+  const [r, g, b] = channels(hex).map((value) => {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+/** Text on a fill of this colour: white, or ink on a light colour (a yellow a business typed in). */
+const on = (hex) => (lightness(hex) > 0.35 ? INK : '#ffffff');
 
+// a: the business's colour as a fill; t: the same colour for text on white (deepened when too light).
+// header: split | block | centered | letterhead | panel. meta 'strip': the numbers in a row below.
 const STYLES = {
-  modern: (accent) => ({ band: true, title: accent, titleUpper: true, head: accent, headText: '#ffffff', zebra: tint(accent, 0.94), grid: false, rule: accent, total: accent, totalText: '#ffffff', label: accent }),
-  classic: (accent) => ({ band: false, title: accent, titleUpper: false, head: '#f1f5f9', headText: INK, zebra: null, grid: true, rule: accent, total: '#f1f5f9', totalText: INK, label: INK }),
-  minimal: (accent) => ({ band: false, title: INK, titleUpper: false, head: null, headText: MUTED, zebra: null, grid: false, rule: '#cbd5e1', total: null, totalText: accent, label: MUTED }),
+  modern: (a, t) => ({ header: 'split', band: a, title: t, titleUpper: true, headerRule: [a, 1.4], head: a, headText: on(a), zebra: tint(a, 0.94), total: a, totalText: on(a), label: t }),
+  classic: (a, t) => ({ header: 'split', title: t, headerRule: [a, 1.4], head: GREY, headText: INK, grid: true, total: GREY, totalText: INK, label: INK }),
+  minimal: (a, t) => ({ header: 'split', title: INK, headerRule: ['#cbd5e1', 0.6], head: null, headText: MUTED, total: null, totalText: t, label: MUTED }),
+  banner: (a, t) => ({ header: 'block', block: a, blockText: on(a), band: a, titleUpper: true, head: a, headText: on(a), zebra: tint(a, 0.94), total: a, totalText: on(a), label: t }),
+  corporate: (a, t) => ({ header: 'block', block: DARK, edge: a, blockText: '#ffffff', band: DARK, titleUpper: true, head: DARK, headText: '#ffffff', zebra: '#f8fafc', total: DARK, totalText: '#ffffff', label: t }),
+  elegant: (a, t) => ({ header: 'centered', title: t, titleUpper: true, head: null, headText: t, headRules: t, total: null, totalText: t, totalDouble: true, label: t }),
+  stripe: (a, t) => ({ header: 'split', stripe: a, title: t, headerRule: [LINE, 0.8], head: tint(a, 0.86), headText: INK, total: tint(a, 0.86), totalText: INK, label: t }),
+  boxed: (a, t) => ({ header: 'split', meta: 'strip', strip: tint(a, 0.92), title: t, party: 'boxed', box: tint(a, 0.96), boxLine: tint(a, 0.8), head: tint(a, 0.88), headText: INK, headRadius: 4, total: null, totalOutline: a, totalText: t, label: t }),
+  letterhead: (a, t) => ({ header: 'letterhead', title: INK, headerRule: [a, 2.6], strip: GREY, head: GREY, headText: INK, total: null, totalText: t, label: MUTED }),
+  soft: (a, t) => ({ header: 'panel', panel: tint(a, 0.93), title: t, head: tint(a, 0.86), headText: INK, headRadius: 5, zebra: tint(a, 0.96), total: a, totalText: on(a), totalRadius: 6, label: t }),
 };
 
 const sameState = (a, b) => Boolean(a) && Boolean(b) && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
@@ -54,7 +76,8 @@ function taxRows(content, design) {
  */
 export function renderQuotationPdf({ content, design, assets = {}, watermark = null }) {
   const accent = HEX.test(design.accent) ? design.accent : '#c2410c';
-  const style = (STYLES[design.template] || STYLES.modern)(accent);
+  const accentText = lightness(accent) > 0.25 ? shade(accent, 0.45) : accent;
+  const style = (STYLES[design.template] || STYLES.modern)(accent, accentText);
   const compact = design.density === 'compact';
   const base = compact ? 8.6 : 9.3;
   const small = base - 1.3;
@@ -90,22 +113,28 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
   const limit = () => H - margin - footerSpace;
   let y = margin;
 
-  const measure = (text, { font = F.regular, size = base, width = CW, lineGap = 1.6 } = {}) => {
+  const measure = (text, { font = F.regular, size = base, width = CW, lineGap = 1.6, spacing = 0 } = {}) => {
     doc.font(font).fontSize(size);
-    return doc.heightOfString(String(text ?? ''), { width, lineGap });
+    return doc.heightOfString(String(text ?? ''), { width, lineGap, characterSpacing: spacing });
   };
-  const write = (text, x, top, { font = F.regular, size = base, color = TEXT, width = CW, align = 'left', lineGap = 1.6, spacing = 0 } = {}) => {
-    doc.font(font).fontSize(size).fillColor(color);
+  const write = (text, x, top, { font = F.regular, size = base, color = TEXT, width = CW, align = 'left', lineGap = 1.6, spacing = 0, opacity = 1 } = {}) => {
+    doc.font(font).fontSize(size).fillColor(color).fillOpacity(opacity);
     doc.text(String(text ?? ''), x, top, { width, align, lineGap, characterSpacing: spacing, lineBreak: true });
-    return measure(text, { font, size, width, lineGap });
+    if (opacity !== 1) doc.fillOpacity(1);
+    return measure(text, { font, size, width, lineGap, spacing });
   };
   const label = (text, x, top, width = CW) => write(String(text).toUpperCase(), x, top, { font: F.semi, size: small - 0.4, color: style.label, width, spacing: 0.7 });
   const rule = (top, color = LINE, weight = 0.6, from = L, to = R) => {
     doc.moveTo(from, top).lineTo(to, top).lineWidth(weight).strokeColor(color).stroke();
   };
+  // A column of lines, measured before it is drawn (a filled header is painted under its text).
+  // Each line: { text, font, size, color, opacity, spacing, after }.
+  const stackHeight = (lines, width) => lines.reduce((sum, line) => sum + measure(line.text, { ...line, width }) + (line.after || 0), 0);
+  const drawStack = (lines, x, top, width, align = 'left') => lines.reduce((at, line) => at + write(line.text, x, at, { ...line, width, align }) + (line.after || 0), top) - top;
 
   const decoratePage = () => {
-    if (style.band) doc.rect(0, 0, W, 7).fill(accent);
+    if (style.band) doc.rect(0, 0, W, 7).fill(style.band);
+    if (style.stripe) doc.rect(0, 0, 10, H).fill(style.stripe);
   };
   const newPage = () => {
     doc.addPage();
@@ -125,67 +154,221 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
 
   decoratePage();
 
-  // ---------- Header: logo and business on the left, the title and its numbers on the right ----------
-  const leftW = CW * 0.56;
-  const rightW = CW * 0.4;
-  const rightX = R - rightW;
-  let left = y + (style.band ? 4 : 0);
-  if (assets.logo) {
-    const image = doc.openImage(assets.logo);
-    const maxH = { small: 34, medium: 50, large: 68 }[design.logoSize] || 50;
-    const scale = Math.min((leftW * 0.75) / image.width, maxH / image.height);
-    doc.image(image, L, left, { width: image.width * scale, height: image.height * scale });
-    left += image.height * scale + 10;
-  }
-  const business = content.business;
-  if (design.showBusinessName || !assets.logo) left += write(business.name, L, left, { font: F.bold, size: 14, color: INK, width: leftW }) + 2;
-  if (business.legalName && business.legalName !== business.name) left += write(business.legalName, L, left, { size: small, color: MUTED, width: leftW }) + 2;
-  if (design.showAddress) for (const line of addressLines(business.address)) left += write(line, L, left, { size: small, width: leftW });
-  const contact = [business.phone, business.email, business.website].filter(Boolean).join('   ·   ');
-  if (design.showContact && contact) left += write(contact, L, left, { size: small, width: leftW });
-  if (design.showGstin && business.gstin) left += write(`GSTIN  ${business.gstin}`, L, left, { font: F.semi, size: small, color: INK, width: leftW });
+  // ---------- The pieces of the top: logo, the business, the title and its numbers ----------
+  const logo = assets.logo ? doc.openImage(assets.logo) : null;
+  const logoMaxH = { small: 34, medium: 50, large: 68 }[design.logoSize] || 50;
+  const logoBox = (maxW) => {
+    if (!logo) return null;
+    const scale = Math.min(maxW / logo.width, logoMaxH / logo.height);
+    return { width: logo.width * scale, height: logo.height * scale };
+  };
+  const drawLogo = (box, x, top) => doc.image(logo, x, top, { width: box.width, height: box.height });
 
-  let right = y + (style.band ? 4 : 0);
-  const title = style.titleUpper ? design.title.toUpperCase() : design.title;
-  right += write(title, rightX, right, { font: F.bold, size: 22, color: style.title, width: rightW, align: 'right', spacing: style.titleUpper ? 1.2 : 0 }) + 8;
+  const business = content.business;
+  const contact = [business.phone, business.email, business.website].filter(Boolean).join('   ·   ');
+  const businessLines = ({ color = null, opacity = 1, withName = design.showBusinessName || !logo } = {}) => [
+    withName && { text: business.name, font: F.bold, size: 14, color: color || INK, after: 2 },
+    business.legalName && business.legalName !== business.name && { text: business.legalName, size: small, color: color || MUTED, opacity, after: 2 },
+    ...(design.showAddress ? addressLines(business.address).map((line) => ({ text: line, size: small, color: color || TEXT, opacity })) : []),
+    design.showContact && contact && { text: contact, size: small, color: color || TEXT, opacity },
+    design.showGstin && business.gstin && { text: `GSTIN  ${business.gstin}`, font: F.semi, size: small, color: color || INK },
+  ].filter(Boolean);
+
+  const titleText = style.titleUpper ? design.title.toUpperCase() : design.title;
+  const titleSpacing = style.titleUpper ? 1.2 : 0;
   const numberLabel = design.title.length <= 14 ? `${design.title} no.` : 'Number';
   const meta = [[numberLabel, content.numberText], ['Date', longDate(content.date)], ['Valid till', longDate(content.validUntil)], ['Prepared by', content.preparedBy]].filter(([, value]) => value);
-  for (const [name, value] of meta) {
-    write(name, rightX, right, { size: small, color: MUTED, width: rightW * 0.45 });
-    const height = write(value, rightX + rightW * 0.45, right, { font: F.semi, size: small + 0.4, color: INK, width: rightW * 0.55, align: 'right' });
-    right += Math.max(height, 12) + 3;
-  }
-  y = Math.max(left, right) + 10;
-  rule(y, style.rule, design.template === 'minimal' ? 0.6 : 1.4);
-  y += 14;
+  // The numbers as rows, the name on the left and the value on the right. Its height; dry: only measured.
+  const metaColumn = (x, top, width, { name = MUTED, value = INK, opacity = 1 } = {}, dry = false) => {
+    let at = top;
+    for (const [title, text] of meta) {
+      const height = measure(text, { font: F.semi, size: small + 0.4, width: width * 0.55 });
+      if (!dry) {
+        write(title, x, at, { size: small, color: name, width: width * 0.45, opacity });
+        write(text, x + width * 0.45, at, { font: F.semi, size: small + 0.4, color: value, width: width * 0.55, align: 'right' });
+      }
+      at += Math.max(height, 12) + 3;
+    }
+    return at - top;
+  };
+  // The numbers side by side across the page, each name above its value: on a tinted strip, or between hairlines.
+  const metaStrip = (top, { fill = null, align = 'left', lines = false } = {}) => {
+    const inset = fill ? 12 : 0;
+    const pad = fill ? 9 : 8;
+    const gap = 12;
+    const colW = (CW - inset * 2 - gap * (meta.length - 1)) / meta.length;
+    const nameH = measure('X', { font: F.semi, size: small - 0.4 });
+    const valueH = Math.max(...meta.map(([, text]) => measure(text, { font: F.semi, size: base, width: colW })));
+    const height = pad * 2 + nameH + 3 + valueH;
+    if (fill) doc.roundedRect(L, top, CW, height, 5).fill(fill);
+    if (lines) {
+      rule(top, LINE, 0.6);
+      rule(top + height, LINE, 0.6);
+    }
+    meta.forEach(([name, text], index) => {
+      const x = L + inset + index * (colW + gap);
+      write(name.toUpperCase(), x, top + pad, { font: F.semi, size: small - 0.4, color: MUTED, width: colW, align, spacing: 0.6 });
+      write(text, x, top + pad + nameH + 3, { font: F.semi, size: base, color: INK, width: colW, align });
+    });
+    return height;
+  };
+
+  // ---------- The top of the first page, as the layout lays it out ----------
+  const header = {
+    // Logo and business on the left; the title and its numbers on the right (or the numbers in a strip below).
+    split: () => {
+      const leftW = CW * 0.56;
+      const rightW = CW * 0.4;
+      const rightX = R - rightW;
+      const top = y + (style.band ? 4 : 0);
+      let left = top;
+      const box = logoBox(leftW * 0.75);
+      if (box) {
+        drawLogo(box, L, left);
+        left += box.height + 10;
+      }
+      left += drawStack(businessLines(), L, left, leftW);
+      let right = top + write(titleText, rightX, top, { font: F.bold, size: 22, color: style.title, width: rightW, align: 'right', spacing: titleSpacing }) + 8;
+      if (style.meta !== 'strip') right += metaColumn(rightX, right, rightW);
+      y = Math.max(left, right) + 10;
+      if (style.meta === 'strip') {
+        y += metaStrip(y, { fill: style.strip }) + 16;
+      } else {
+        rule(y, ...style.headerRule);
+        y += 14;
+      }
+    },
+    // A block of colour across the top: the logo on a white tile, the business, the title and numbers.
+    block: () => {
+      const padTop = 32;
+      const padBottom = 22;
+      const tile = 7;
+      const leftW = CW * 0.56;
+      const rightW = CW * 0.4;
+      const rightX = R - rightW;
+      const color = style.blockText;
+      const box = logoBox(leftW * 0.6);
+      const lines = businessLines({ color, opacity: 0.82 });
+      const leftH = (box ? box.height + tile * 2 + 12 : 0) + stackHeight(lines, leftW);
+      const titleH = measure(titleText, { font: F.bold, size: 22, width: rightW, spacing: titleSpacing });
+      const rightH = titleH + 8 + metaColumn(rightX, 0, rightW, {}, true);
+      const height = padTop + Math.max(leftH, rightH) + padBottom;
+      doc.rect(0, 0, W, height).fill(style.block);
+      if (style.edge) doc.rect(0, height, W, 4).fill(style.edge);
+      let left = padTop;
+      if (box) {
+        doc.roundedRect(L, left, box.width + tile * 2, box.height + tile * 2, 6).fill('#ffffff');
+        drawLogo(box, L + tile, left + tile);
+        left += box.height + tile * 2 + 12;
+      }
+      drawStack(lines, L, left, leftW);
+      write(titleText, rightX, padTop, { font: F.bold, size: 22, color, width: rightW, align: 'right', spacing: titleSpacing });
+      metaColumn(rightX, padTop + titleH + 8, rightW, { name: color, value: color, opacity: 0.75 });
+      y = height + (style.edge ? 4 : 0) + 22;
+    },
+    // Everything centred: the logo, the business, the title between two rules, the numbers in a row.
+    centered: () => {
+      let top = y;
+      const box = logoBox(CW * 0.4);
+      if (box) {
+        drawLogo(box, L + (CW - box.width) / 2, top);
+        top += box.height + 10;
+      }
+      top += drawStack(businessLines(), L, top, CW, 'center') + 12;
+      doc.font(F.bold).fontSize(18);
+      const titleW = doc.widthOfString(titleText, { characterSpacing: 3 });
+      const titleH = write(titleText, L, top, { font: F.bold, size: 18, color: style.title, width: CW, align: 'center', spacing: 3 });
+      const side = (CW - titleW) / 2 - 16;
+      if (side > 24) {
+        rule(top + titleH / 2 - 1, style.title, 0.8, L, L + side);
+        rule(top + titleH / 2 - 1, style.title, 0.8, R - side, R);
+      }
+      top += titleH + 12;
+      top += metaStrip(top, { align: 'center', lines: true });
+      y = top + 18;
+    },
+    // A letterhead: the logo (or the name) on the left, the business on the right, a thick rule; then a
+    // large title and the numbers on a grey strip.
+    letterhead: () => {
+      const top = y;
+      const halfW = CW * 0.5;
+      const box = logoBox(halfW * 0.8);
+      let leftH;
+      if (box) {
+        drawLogo(box, L, top);
+        leftH = box.height;
+      } else {
+        leftH = write(business.name, L, top, { font: F.bold, size: 18, color: INK, width: halfW });
+      }
+      const rightH = drawStack(businessLines({ withName: Boolean(box) && design.showBusinessName }), L + halfW, top, halfW, 'right');
+      y = top + Math.max(leftH, rightH) + 10;
+      rule(y, ...style.headerRule);
+      y += 18;
+      y += write(titleText, L, y, { font: F.bold, size: 26, color: style.title, width: CW }) + 8;
+      y += metaStrip(y, { fill: style.strip }) + 16;
+    },
+    // A pale panel with the business on the left and the title and numbers on the right.
+    panel: () => {
+      const pad = 16;
+      const top = y;
+      const leftW = CW * 0.54 - pad;
+      const rightW = CW * 0.4 - pad;
+      const rightX = R - pad - rightW;
+      const box = logoBox(leftW * 0.75);
+      const lines = businessLines();
+      const leftH = (box ? box.height + 10 : 0) + stackHeight(lines, leftW);
+      const titleH = measure(titleText, { font: F.bold, size: 22, width: rightW, spacing: titleSpacing });
+      const rightH = titleH + 8 + metaColumn(rightX, 0, rightW, {}, true) - 3;
+      const height = pad * 2 + Math.max(leftH, rightH);
+      doc.roundedRect(L, top, CW, height, 10).fill(style.panel);
+      let left = top + pad;
+      if (box) {
+        drawLogo(box, L + pad, left);
+        left += box.height + 10;
+      }
+      drawStack(lines, L + pad, left, leftW);
+      write(titleText, rightX, top + pad, { font: F.bold, size: 22, color: style.title, width: rightW, align: 'right', spacing: titleSpacing });
+      metaColumn(rightX, top + pad + titleH + 8, rightW);
+      y = top + height + 18;
+    },
+  };
+  (header[style.header] || header.split)();
 
   // ---------- Who it's for, and what it's about ----------
   const customer = content.customer;
-  const partyW = CW * 0.56;
-  const sideX = L + CW * 0.62;
-  const sideW = CW * 0.38;
-  let party = y;
-  party += label(design.customerHeading || 'Quotation for', L, party, partyW) + 4;
-  party += write(customer.legalName || customer.name, L, party, { font: F.bold, size: base + 1.6, color: INK, width: partyW }) + 2;
-  if (customer.tradeName && customer.tradeName !== (customer.legalName || customer.name)) party += write(`Trade name: ${customer.tradeName}`, L, party, { size: small, color: MUTED, width: partyW });
-  if (design.showAttention && customer.contactName) {
-    party += write(`Kind attention: ${customer.contactName}${customer.designation ? `, ${customer.designation}` : ''}`, L, party, { size: small, color: TEXT, width: partyW });
-  }
-  for (const line of addressLines(customer.address)) party += write(line, L, party, { size: small, width: partyW });
+  const labelLine = (text, after = 4) => ({ text: String(text).toUpperCase(), font: F.semi, size: small - 0.4, color: style.label, spacing: 0.7, after });
   const reach = [customer.phone, customer.email].filter(Boolean).join('   ·   ');
-  if (reach) party += write(reach, L, party, { size: small, width: partyW });
-  if (design.showCustomerGstin && customer.gstin) party += write(`GSTIN  ${customer.gstin}`, L, party, { font: F.semi, size: small, color: INK, width: partyW });
-
-  let side = y;
-  if (design.showSubject && content.subject) {
-    side += label('Subject', sideX, side, sideW) + 4;
-    side += write(content.subject, sideX, side, { font: F.semi, size: base, color: INK, width: sideW }) + 8;
+  const partyLines = [
+    labelLine(design.customerHeading || 'Quotation for'),
+    { text: customer.legalName || customer.name, font: F.bold, size: base + 1.6, color: INK, after: 2 },
+    customer.tradeName && customer.tradeName !== (customer.legalName || customer.name) && { text: `Trade name: ${customer.tradeName}`, size: small, color: MUTED },
+    design.showAttention && customer.contactName && { text: `Kind attention: ${customer.contactName}${customer.designation ? `, ${customer.designation}` : ''}`, size: small, color: TEXT },
+    ...addressLines(customer.address).map((line) => ({ text: line, size: small })),
+    reach && { text: reach, size: small },
+    design.showCustomerGstin && customer.gstin && { text: `GSTIN  ${customer.gstin}`, font: F.semi, size: small, color: INK },
+  ].filter(Boolean);
+  const sideLines = [
+    ...(design.showSubject && content.subject ? [labelLine('Subject'), { text: content.subject, font: F.semi, size: base, color: INK, after: 8 }] : []),
+    ...(customer.address?.state ? [labelLine('Place of supply'), { text: customer.address.state, size: base, color: INK, after: 8 }] : []),
+  ];
+  if (style.party === 'boxed') {
+    // Two tinted boxes of one height: the customer, and the subject with the place of supply.
+    const pad = 12;
+    const partyW = sideLines.length ? CW * 0.58 : CW;
+    const sideX = L + partyW + CW * 0.03;
+    const sideW = R - sideX;
+    const height = pad * 2 + Math.max(stackHeight(partyLines, partyW - pad * 2), sideLines.length ? stackHeight(sideLines, sideW - pad * 2) - 8 : 0);
+    for (const [x, width, lines] of [[L, partyW, partyLines], [sideX, sideW, sideLines]]) {
+      if (!lines.length) continue;
+      doc.lineWidth(0.8).roundedRect(x, y, width, height, 6).fillAndStroke(style.box, style.boxLine);
+      drawStack(lines, x + pad, y + pad, width - pad * 2);
+    }
+    y += height + 16;
+  } else {
+    const party = drawStack(partyLines, L, y, CW * 0.56);
+    const side = drawStack(sideLines, L + CW * 0.62, y, CW * 0.38);
+    y += Math.max(party, side) + 10;
   }
-  if (customer.address?.state) {
-    side += label('Place of supply', sideX, side, sideW) + 4;
-    side += write(customer.address.state, sideX, side, { size: base, color: INK, width: sideW }) + 8;
-  }
-  y = Math.max(party, side) + 10;
 
   // ---------- Introduction ----------
   if (content.intro) {
@@ -221,11 +404,13 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
     const headH = compact ? 18 : 21;
 
     const drawHead = () => {
-      if (style.head) doc.rect(L, y, CW, headH).fill(style.head);
+      if (style.head && style.headRadius) doc.roundedRect(L, y, CW, headH, style.headRadius).fill(style.head);
+      else if (style.head) doc.rect(L, y, CW, headH).fill(style.head);
+      if (style.headRules) rule(y, style.headRules, 0.8);
       for (const col of cols) {
         write(col.label, col.x + padX, y + (headH - small) / 2 - 1, { font: F.semi, size: small, color: style.headText, width: col.width - padX * 2, align: col.align, lineGap: 0 });
       }
-      if (!style.head) rule(y + headH, INK, 0.8);
+      if (!style.head) rule(y + headH, style.headRules || INK, 0.8);
       if (style.grid) doc.rect(L, y, CW, headH).lineWidth(0.6).strokeColor('#cbd5e1').stroke();
       y += headH;
     };
@@ -333,8 +518,14 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
       row += lineH;
     }
     row += 3;
-    if (style.total) doc.rect(boxX, row, boxW, totalH).fill(style.total);
-    else rule(row, INK, 0.8, boxX, R);
+    if (style.total && style.totalRadius) doc.roundedRect(boxX, row, boxW, totalH, style.totalRadius).fill(style.total);
+    else if (style.total) doc.rect(boxX, row, boxW, totalH).fill(style.total);
+    else if (style.totalOutline) doc.lineWidth(1).roundedRect(boxX + 0.5, row + 0.5, boxW - 1, totalH - 1, 4).strokeColor(style.totalOutline).stroke();
+    else if (style.totalDouble) {
+      rule(row, style.totalText, 0.6, boxX, R);
+      rule(row + 2.2, style.totalText, 0.6, boxX, R);
+      rule(row + totalH, style.totalText, 0.6, boxX, R);
+    } else rule(row, INK, 0.8, boxX, R);
     write('Total', boxX + 8, row + (totalH - (base + 2)) / 2 - 1, { font: F.bold, size: base + 1.5, color: style.totalText, width: boxW * 0.5 });
     write(rupees(quote.total) || '₹0', boxX + boxW * 0.3, row + (totalH - (base + 2)) / 2 - 1, { font: F.bold, size: base + 1.5, color: style.totalText, width: boxW * 0.7 - 8, align: 'right' });
     y = Math.max(row + totalH, y + asideH) + 16;

@@ -169,7 +169,7 @@
 }
 .qd-savebar span { flex: 1; color: var(--ink); font-size: 13px; font-weight: 600; }
 
-.tpl-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tpl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .tpl-card { position: relative; display: grid; gap: 3px; padding: 10px; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; cursor: pointer; transition: border-color 0.12s, box-shadow 0.12s; }
 .tpl-card:hover { border-color: var(--line-strong); }
 .tpl-card.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
@@ -183,12 +183,12 @@
 .tpl-sketch b { display: block; }
 .tpl-band { position: absolute; top: 0; left: 0; right: 0; height: 4px; }
 .tpl-modern .tpl-band { background: var(--tpl); }
-.tpl-head { display: flex; justify-content: space-between; }
+.tpl-sketch .tpl-head { display: flex; justify-content: space-between; }
 .tpl-head b { height: 6px; border-radius: 2px; background: #cbd5e1; }
 .tpl-head b:first-child { width: 36%; }
 .tpl-head b:last-child { width: 26%; background: #0f172a; }
 .tpl-modern .tpl-head b:last-child { background: var(--tpl); }
-.tpl-table { display: grid; gap: 3px; }
+.tpl-sketch .tpl-table { display: grid; gap: 3px; }
 .tpl-table b { height: 7px; border-bottom: 1px solid #e2e8f0; }
 .tpl-modern .tpl-table b:first-child { border: 0; background: var(--tpl); }
 .tpl-classic .tpl-table b { border: 1px solid #cbd5e1; }
@@ -197,6 +197,55 @@
 .tpl-total { align-self: flex-end; width: 42%; height: 8px; margin-top: auto; background: var(--tpl); }
 .tpl-classic .tpl-total { background: #e2e8f0; }
 .tpl-minimal .tpl-total { height: 0; border-top: 1.5px solid var(--tpl); }
+.tpl-sketch .tpl-strip { display: none; height: 7px; border-radius: 2px; }
+/* banner and corporate: a block of colour across the top, the business and title in white */
+.tpl-banner .tpl-band,
+.tpl-corporate .tpl-band { height: 27px; background: var(--tpl); }
+.tpl-corporate .tpl-band { background: #1e293b; border-bottom: 3px solid var(--tpl); }
+.tpl-banner .tpl-head,
+.tpl-corporate .tpl-head { position: relative; }
+.tpl-banner .tpl-head b,
+.tpl-corporate .tpl-head b { background: rgba(255, 255, 255, 0.6); }
+.tpl-banner .tpl-head b:last-child,
+.tpl-corporate .tpl-head b:last-child { background: #fff; }
+.tpl-banner .tpl-table,
+.tpl-corporate .tpl-table { margin-top: 11px; }
+.tpl-banner .tpl-table b:first-child { border: 0; background: var(--tpl); }
+.tpl-corporate .tpl-table b:first-child { border: 0; background: #1e293b; }
+.tpl-corporate .tpl-total { background: #1e293b; }
+/* elegant: centred, the title between two fine rules, the table head between rules */
+.tpl-sketch.tpl-elegant .tpl-head { flex-direction: column; align-items: center; gap: 5px; }
+.tpl-elegant .tpl-head b:first-child { width: 30%; }
+.tpl-elegant .tpl-head b:last-child { position: relative; width: 24%; background: var(--tpl); }
+.tpl-elegant .tpl-head b:last-child::before,
+.tpl-elegant .tpl-head b:last-child::after { content: ''; position: absolute; top: 50%; width: 120%; height: 1px; background: var(--tpl); }
+.tpl-elegant .tpl-head b:last-child::before { right: calc(100% + 5px); }
+.tpl-elegant .tpl-head b:last-child::after { left: calc(100% + 5px); }
+.tpl-elegant .tpl-table b:first-child { border-top: 1px solid var(--tpl); border-bottom: 1px solid var(--tpl); }
+.tpl-elegant .tpl-total { height: 4px; border-top: 1px solid var(--tpl); border-bottom: 1px solid var(--tpl); background: none; }
+/* stripe: a colour stripe down the left, tinted table head and total */
+.tpl-stripe { padding-left: 14px; }
+.tpl-stripe .tpl-band { right: auto; bottom: 0; width: 5px; height: auto; background: var(--tpl); }
+.tpl-stripe .tpl-head b:last-child { background: var(--tpl); }
+.tpl-stripe .tpl-table b:first-child,
+.tpl-stripe .tpl-total { border: 0; background: color-mix(in srgb, var(--tpl) 18%, #fff); }
+/* boxed: the numbers on a tinted strip, a rounded tinted head, an outlined total */
+.tpl-boxed .tpl-head b:last-child { background: var(--tpl); }
+.tpl-sketch.tpl-boxed .tpl-strip { display: block; background: color-mix(in srgb, var(--tpl) 12%, #fff); }
+.tpl-boxed .tpl-table b:first-child { border: 0; border-radius: 2px; background: color-mix(in srgb, var(--tpl) 16%, #fff); }
+.tpl-boxed .tpl-total { border: 1.5px solid var(--tpl); border-radius: 3px; background: none; }
+/* letterhead: logo left, address right, a bold rule, the numbers on a grey strip */
+.tpl-letterhead .tpl-head { padding-bottom: 5px; border-bottom: 2.5px solid var(--tpl); }
+.tpl-letterhead .tpl-head b:first-child { width: 28%; background: #0f172a; }
+.tpl-letterhead .tpl-head b:last-child { width: 34%; background: #cbd5e1; }
+.tpl-sketch.tpl-letterhead .tpl-strip { display: block; background: #f1f5f9; }
+.tpl-letterhead .tpl-table b:first-child { border: 0; background: #f1f5f9; }
+.tpl-letterhead .tpl-total { height: 0; border-top: 1.5px solid var(--tpl); }
+/* soft: a pale panel at the top, rounded tinted head, rounded total */
+.tpl-soft .tpl-head { padding: 5px; border-radius: 5px; background: color-mix(in srgb, var(--tpl) 10%, #fff); }
+.tpl-soft .tpl-head b:last-child { background: var(--tpl); }
+.tpl-soft .tpl-table b:first-child { border: 0; border-radius: 3px; background: color-mix(in srgb, var(--tpl) 16%, #fff); }
+.tpl-soft .tpl-total { border-radius: 3px; }
 
 .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .swatch { width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid var(--surface); border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 1px var(--line-strong); color: #fff; cursor: pointer; }
@@ -240,7 +289,7 @@
   .qd-preview { position: static; height: 80vh; min-height: 480px; }
 }
 @media (max-width: 640px) {
-  .tpl-cards { grid-template-columns: minmax(0, 1fr); }
+  .tpl-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .asset-picker,
   .design-link { flex-direction: column; align-items: flex-start; }
   .qcard { flex-wrap: wrap; }

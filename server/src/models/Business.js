@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import {
   DEFAULT_CATALOG_SETTINGS, DEFAULT_FEATURES, DEFAULT_LOST_REASONS, DEFAULT_QUOTATION_SETTINGS, DEFAULT_RULES, DEFAULT_SOURCES, DEFAULT_STAGES,
   FEATURE_KEYS, LOGO_SIZES, QUOTATION_APPROVAL, QUOTATION_COLUMNS, QUOTATION_DENSITIES, QUOTATION_PAPERS, QUOTATION_TEMPLATES, RULE_KEYS,
-  SUBSCRIPTION_STATUSES, clone,
+  SUBSCRIPTION_STATUSES, TEMPLATE_FIELD_KEYS, clone,
 } from '../config/defaults.js';
 
 const stageSchema = new mongoose.Schema({
@@ -12,6 +12,19 @@ const stageSchema = new mongoose.Schema({
   order: { type: Number, required: true },
   isWon: { type: Boolean, default: false },
 }, { _id: false });
+
+// Where one WhatsApp template's blanks take their values from, saved by an Admin for the whole team
+// (Send WhatsApp → Template → Save for the team). blanks/headerBlanks: { '0': { field, text } }, key
+// counted from 0 as the WhatsApp app takes it; text is the value of a 'custom' field.
+const templateFieldsSchema = new mongoose.Schema({
+  templateId: { type: String, required: true, trim: true, maxlength: 120 },
+  name: { type: String, trim: true, maxlength: 120, default: '' },
+  blanks: { type: mongoose.Schema.Types.Mixed, default: {} },
+  headerBlanks: { type: mongoose.Schema.Types.Mixed, default: {} },
+  savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  savedAt: { type: Date, default: null },
+}, { _id: false });
+export { TEMPLATE_FIELD_KEYS };
 
 // The business's JustConnect WhatsApp account (Settings → WhatsApp): an API key made there, kept
 // encrypted, and the number messages go from. `numbers` are the ones the key may use, as last checked.
@@ -123,6 +136,8 @@ const businessSchema = new mongoose.Schema({
     quotation: { type: Number, default: 0 },
   },
   whatsapp: { type: whatsappSchema, default: null },
+  // Kept apart from the connection, so changing the key or reconnecting keeps them.
+  whatsappTemplateFields: { type: [templateFieldsSchema], default: [] },
 }, { timestamps: true });
 
 businessSchema.set('toJSON', { virtuals: true, versionKey: false });

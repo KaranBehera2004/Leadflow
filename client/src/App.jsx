@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ban, Lock, LogOut, RefreshCw, SearchX } from 'lucide-react';
 import { api, getBusinessId, hasToken, onSessionExpired, setBusinessId, setToken } from './lib/api';
 import { AppContext, ConfirmProvider, ToastProvider, useToast } from './lib/context';
@@ -47,6 +47,13 @@ function Blocked({ icon, title, text, action }) {
 function Root() {
   const toast = useToast();
   const route = useRoute();
+  const mainRef = useRef(null);
+  // A new page starts at the top. On wide screens the page scrolls inside .main, on phones the window does.
+  const pageKey = route.page === 'admin' ? `admin/${route.id}` : route.page;
+  useEffect(() => {
+    mainRef.current?.scrollTo?.({ top: 0 });
+    window.scrollTo?.({ top: 0 });
+  }, [pageKey]);
   const [user, setUserState] = useState(() => (hasToken() ? readCached('flowdesk_user', null) : null));
   const [platform, setPlatformState] = useState(() => readCached('flowdesk_platform', DEFAULT_PLATFORM));
   const [businesses, setBusinesses] = useState([]);
@@ -222,7 +229,7 @@ function Root() {
     <AppContext.Provider value={value}>
       <div className="app">
         <Sidebar open={navOpen} onClose={() => setNavOpen(false)} path={route.path} />
-        <div className="main">
+        <div className="main" ref={mainRef}>
           <Topbar onMenu={() => setNavOpen(true)} title={title} />
           <main className="page" key={business?._id || 'platform'}>{page()}</main>
         </div>

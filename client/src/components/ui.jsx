@@ -55,15 +55,25 @@ export function TextArea({ label, hint, error, required, className, value, rows 
   );
 }
 
+// Options may carry a `group`: those in a row with the same group show under its heading.
 export function Select({ label, hint, error, required, options = [], placeholder, className, value, ...props }) {
   const id = useId();
   const normalized = options.map((option) => (typeof option === 'string' ? { value: option, label: option } : option));
+  const option = (item) => <option key={item.value} value={item.value} disabled={item.disabled}>{item.label}</option>;
+  const runs = normalized.reduce((list, item) => {
+    const last = list.at(-1);
+    if (last && last.group === (item.group || '')) last.items.push(item);
+    else list.push({ group: item.group || '', items: [item] });
+    return list;
+  }, []);
   return (
     <Field label={label} hint={hint} error={error} required={required} htmlFor={id} className={className}>
       <div className="select-wrap">
         <select id={id} className={cx('input', 'select', error && 'has-error')} value={value ?? ''} {...props}>
           {placeholder !== undefined && <option value="">{placeholder}</option>}
-          {normalized.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+          {runs.map((run, index) => (run.group
+            ? <optgroup key={`${run.group}-${index}`} label={run.group}>{run.items.map(option)}</optgroup>
+            : run.items.map(option)))}
         </select>
         <ChevronDown size={16} className="select-caret" aria-hidden="true" />
       </div>

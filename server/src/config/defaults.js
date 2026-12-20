@@ -3,6 +3,14 @@
 
 export const ROLES = ['super_admin', 'business_admin', 'operational_manager', 'admin', 'agent'];
 export const BUSINESS_ROLES = ['business_admin', 'operational_manager', 'admin', 'agent'];
+// Who a team member can message on WhatsApp from a lead (Send WhatsApp → To → Your team).
+export const WHATSAPP_TEAM_ROLES = ['business_admin', 'operational_manager'];
+// Where a WhatsApp template's {{1}}, {{2}}… take their values from (Send WhatsApp → Template). The
+// screens work the values out (client/src/lib/templateFields.js); the business can save the choice.
+export const TEMPLATE_FIELD_KEYS = [
+  'customerName', 'companyName', 'brand', 'businessName', 'requirement', 'leadNumber', 'quotationNumber', 'productName', 'quantity',
+  'unitPrice', 'totalAmount', 'quotationDate', 'validityDate', 'senderName', 'senderPhone', 'ownerName', 'today', 'custom',
+];
 
 export const DEFAULT_STAGES = [
   { key: 'identified', name: 'Identified', color: '#64748b' },
@@ -34,7 +42,8 @@ export const DEFAULT_CATALOG_SETTINGS = { label: 'Products', otherLabel: 'Others
 
 // Quotations: how the PDF looks (Business Admin → Quotation design) and who must approve one
 // before it can be downloaded. Terms, bank details, validity and GST rate stay in catalogSettings.
-export const QUOTATION_TEMPLATES = ['modern', 'classic', 'minimal'];
+// Layouts: lib/quotationPdf.js STYLES, and the client's QuotationDesign TEMPLATES.
+export const QUOTATION_TEMPLATES = ['modern', 'classic', 'minimal', 'banner', 'corporate', 'elegant', 'stripe', 'boxed', 'letterhead', 'soft'];
 export const QUOTATION_PAPERS = ['A4', 'LETTER'];
 export const QUOTATION_DENSITIES = ['comfortable', 'compact'];
 export const LOGO_SIZES = ['small', 'medium', 'large'];

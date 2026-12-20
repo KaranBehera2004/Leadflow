@@ -11,10 +11,18 @@ import { Button, Card, Field, Input, PageHeader, Segmented, TextArea, Toggle, cx
 // who has to approve quotations. The preview beside it is the real PDF, with the newest quoted
 // lead (or a sample). Images save as soon as they're chosen; everything else with Save.
 
+// The layouts (server lib/quotationPdf.js STYLES): each its own top, table head and total.
 const TEMPLATES = [
   { value: 'modern', label: 'Modern', text: 'A colour band, filled table head and total' },
   { value: 'classic', label: 'Classic', text: 'Ruled table with a grey head, formal' },
   { value: 'minimal', label: 'Minimal', text: 'Hairlines only, colour on the total' },
+  { value: 'banner', label: 'Banner', text: 'Your colour across the top, logo on a white tile' },
+  { value: 'corporate', label: 'Corporate', text: 'Dark header with a colour edge, dark table head' },
+  { value: 'elegant', label: 'Elegant', text: 'Centred, the title between fine rules' },
+  { value: 'stripe', label: 'Side stripe', text: 'A colour stripe down the left of every page' },
+  { value: 'boxed', label: 'Boxed', text: 'Details in tinted boxes, outlined total' },
+  { value: 'letterhead', label: 'Letterhead', text: 'Logo and address on top, a bold rule, large title' },
+  { value: 'soft', label: 'Soft', text: 'A pale header panel and rounded shapes' },
 ];
 // Flat brand colours to choose from (any other can be typed in).
 const ACCENTS = ['#c2410c', '#ea580c', '#b91c1c', '#be123c', '#a16207', '#15803d', '#0f766e', '#0369a1', '#1d4ed8', '#0f172a', '#475569'];
@@ -115,6 +123,7 @@ function TemplateSketch({ value, accent }) {
     <span className={cx('tpl-sketch', `tpl-${value}`)} style={{ '--tpl': accent }} aria-hidden="true">
       <i className="tpl-band" />
       <i className="tpl-head"><b /><b /></i>
+      <i className="tpl-strip" />
       <i className="tpl-table"><b /><b /><b /></i>
       <i className="tpl-total" />
     </span>

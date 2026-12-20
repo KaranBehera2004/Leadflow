@@ -8,7 +8,7 @@ import { useApp, useToast } from '../lib/context';
 import { personName } from '../lib/format';
 import { ROLE_LABELS } from '../lib/meta';
 import { navigate } from '../lib/router';
-import { BrandLockup, BusinessMark, MakerCredit, ThemeToggle } from './Brand';
+import { BrandCard, BrandLockup, BusinessMark, ThemeToggle } from './Brand';
 import { Avatar, Button, IconButton, Input, Menu, Modal, cx } from './ui';
 
 export function catalogNavLabel(business) {
@@ -25,25 +25,31 @@ export function useNavigation() {
       if (feature && !features[feature] && !isSuper) return null;
       return { to, label, icon, off: Boolean(feature && !features[feature]), also };
     };
+    const group = (id, label, items) => ({ id, label, items: items.filter(Boolean) });
     const workspace = business ? [
-      item('/dashboard', 'Dashboard', LayoutDashboard),
-      item('/leads', 'Leads', Target),
-      item('/quotations', 'Quotations', FileText, 'catalog', ['/quote', '/quotation-design']),
-      item('/discounts', 'Discount approvals', Tag),
-      item('/followups', 'Follow-ups', CalendarClock, 'followUps'),
-      item('/customers', 'Customers', Building2, 'customers'),
-      item('/catalog', catalogNavLabel(business), LayoutGrid, 'catalog'),
-      permissions?.canManageTeam && item('/team', 'Team', UsersRound),
-      item('/reports', 'Reports', BarChart3, 'reports'),
-      permissions?.canManageSettings && item('/settings', 'Settings', Settings2),
-    ].filter(Boolean) : [];
-    const platform = isSuper ? [
+      group('main', '', [item('/dashboard', 'Dashboard', LayoutDashboard), item('/leads', 'Leads', Target)]),
+      group('sales', 'Sales', [
+        item('/quotations', 'Quotations', FileText, 'catalog', ['/quote', '/quotation-design']),
+        item('/discounts', 'Discount approvals', Tag),
+        item('/followups', 'Follow-ups', CalendarClock, 'followUps'),
+      ]),
+      group('records', 'Customers & catalog', [
+        item('/customers', 'Customers', Building2, 'customers'),
+        item('/catalog', catalogNavLabel(business), LayoutGrid, 'catalog'),
+      ]),
+      group('manage', 'Manage', [
+        item('/reports', 'Reports', BarChart3, 'reports'),
+        permissions?.canManageTeam && item('/team', 'Team', UsersRound),
+        permissions?.canManageSettings && item('/settings', 'Settings', Settings2),
+      ]),
+    ] : [];
+    const platform = isSuper ? [group('platform', 'Platform', [
       { to: '/admin', label: 'Overview', icon: Gauge, exact: true },
       { to: '/admin/businesses', label: 'Businesses', icon: Building },
       { to: '/admin/deleted-leads', label: 'Deleted leads', icon: Trash2 },
       { to: '/admin/settings', label: 'Platform settings', icon: SlidersHorizontal },
-    ] : [];
-    return { workspace, platform };
+    ])] : [];
+    return { groups: [...platform, ...workspace].filter((entry) => entry.items.length) };
   }, [business, permissions, isSuper]);
 }
 
@@ -96,11 +102,29 @@ function useDeletedLeadCount(isSuper) {
   return isSuper ? count : 0;
 }
 
+// Sidebar groups the person folded, remembered on this device.
+const FOLD_KEY = 'leadflow.navFolded';
+function useFoldedGroups() {
+  const [folded, setFolded] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(FOLD_KEY)) || []; } catch { return []; }
+  });
+  const toggle = (id) => setFolded((list) => {
+    const next = list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id];
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(next)); } catch { /* private window: forget it */ }
+    return next;
+  });
+  return [folded, toggle];
+}
+
+const isCurrent = (item, path) => (item.exact
+  ? path === item.to
+  : path === item.to || path.startsWith(`${item.to}/`) || item.also?.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)));
+
 function NavLink({ item, path, onNavigate, badge }) {
-  const active = item.exact ? path === item.to : path === item.to || path.startsWith(`${item.to}/`) || item.also?.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+  const active = isCurrent(item, path);
   return (
     <a href={`#${item.to}`} className={cx('nav-link', active && 'active')} aria-current={active ? 'page' : undefined} onClick={onNavigate}>
-      <item.icon size={18} strokeWidth={active ? 2.3 : 2} />
+      <item.icon size={18} strokeWidth={active ? 2.2 : 1.9} />
       <span>{item.label}</span>
       {badge?.count > 0 && <em className={cx('nav-badge', badge.tone && `nav-badge-${badge.tone}`)} title={badge.title}>{badge.count}</em>}
       {item.off && <em className="nav-off" title="Switched off for this business">off</em>}
@@ -108,7 +132,27 @@ function NavLink({ item, path, onNavigate, badge }) {
   );
 }
 
-// The Super Admin's business switcher: the same row everyone else sees, as a button that
+// A titled group folds away with its heading. Folded, the heading keeps a dot when the open
+// page is inside it, and the count of anything waiting inside.
+function NavGroup({ group, path, folded, onToggle, onNavigate, badgeFor }) {
+  const links = group.items.map((item) => <NavLink key={item.to} item={item} path={path} onNavigate={onNavigate} badge={badgeFor(item)} />);
+  if (!group.label) return <div className="nav-group">{links}</div>;
+  const hasCurrent = group.items.some((item) => isCurrent(item, path));
+  const waiting = group.items.reduce((total, item) => total + (badgeFor(item)?.count || 0), 0);
+  return (
+    <div className={cx('nav-group', folded && 'folded')}>
+      <button type="button" className="nav-label" onClick={onToggle} aria-expanded={!folded}>
+        <span>{group.label}</span>
+        {folded && hasCurrent && <i className="nav-label-dot" title="The page you are on is in here" />}
+        {folded && waiting > 0 && <em className="nav-badge nav-badge-quiet">{waiting}</em>}
+        <ChevronDown size={16} className="nav-label-caret" aria-hidden="true" />
+      </button>
+      {!folded && links}
+    </div>
+  );
+}
+
+// The Super Admin's business switcher: the business card everyone else sees, as a button that
 // opens the list. It closes on a click outside or Escape.
 function WorkspacePicker({ onNavigate }) {
   const { businesses, business, selectWorkspace } = useApp();
@@ -134,11 +178,8 @@ function WorkspacePicker({ onNavigate }) {
       <button type="button" className="sb-ws sb-ws-button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-haspopup="true">
         {business ? <BusinessMark name={business.name} /> : <span className="ws-mark ws-mark-empty" aria-hidden="true"><Building size={17} /></span>}
         <span className="sb-ws-text">
-          <strong>{business?.name || 'Choose a business'}</strong>
-          <small>
-            <i className="sb-ws-dot" aria-hidden="true" />
-            <span>{business ? 'Super Admin · switch business' : `${businesses.length} business${businesses.length === 1 ? '' : 'es'}`}</span>
-          </small>
+          <strong title={business?.name}>{business?.name || 'Choose a business'}</strong>
+          <small>{business ? 'Super Admin · switch business' : `${businesses.length} business${businesses.length === 1 ? '' : 'es'}`}</small>
         </span>
         <ChevronsUpDown size={16} className="sb-ws-caret" />
       </button>
@@ -163,6 +204,8 @@ function WorkspacePicker({ onNavigate }) {
   );
 }
 
+// The sidebar: the business you work in at the top, the pages in folding groups, and the
+// JustConnect card at the bottom. Light on the light theme, dark on the dark one.
 export function Sidebar({ open, onClose, path }) {
   const { user, platform, business } = useApp();
   const nav = useNavigation();
@@ -170,6 +213,7 @@ export function Sidebar({ open, onClose, path }) {
   const discounts = useDiscountCount();
   const isSuper = user.role === 'super_admin';
   const deleted = useDeletedLeadCount(isSuper);
+  const [folded, toggleGroup] = useFoldedGroups();
   const badgeFor = (item) => {
     if (item.to === '/discounts') return { count: discounts, tone: 'warning', title: 'Pending discount requests' };
     if (item.to === '/quotations') return { count: quotations.count, title: quotations.approver ? `${quotations.count} waiting for your approval` : `${quotations.count} sent back for changes` };
@@ -180,38 +224,29 @@ export function Sidebar({ open, onClose, path }) {
     <>
       <div className={cx('nav-scrim', open && 'show')} onClick={onClose} aria-hidden="true" />
       <aside className={cx('sidebar', open && 'open')} aria-label="Main navigation">
-        <div className="sb-head">
-          <div className="sb-brand">
-            <BrandLockup name={platform.appName} tone="dark" />
-            <IconButton icon={X} label="Close menu" className="nav-close" onClick={onClose} />
-          </div>
-          {isSuper ? <WorkspacePicker onNavigate={onClose} /> : business && (
-            <div className="sb-ws">
-              <BusinessMark name={business.name} />
-              <span className="sb-ws-text">
-                <strong title={business.name}>{business.name}</strong>
-                <small><i className="sb-ws-dot" aria-hidden="true" /><span>{ROLE_LABELS[user.role]}</span></small>
-              </span>
-            </div>
-          )}
+        <div className="sb-drawer-head">
+          <BrandLockup name={platform.appName} />
+          <IconButton icon={X} label="Close menu" className="nav-close" onClick={onClose} />
         </div>
+        {isSuper ? <WorkspacePicker onNavigate={onClose} /> : business && (
+          <div className="sb-ws">
+            <BusinessMark name={business.name} />
+            <span className="sb-ws-text">
+              <strong title={business.name}>{business.name}</strong>
+              <small>{ROLE_LABELS[user.role]}</small>
+            </span>
+          </div>
+        )}
         <nav className="nav">
-          {nav.platform.length > 0 && (
-            <div className="nav-group">
-              <p className="nav-label">Platform</p>
-              {nav.platform.map((item) => <NavLink key={item.to} item={item} path={path} onNavigate={onClose} badge={badgeFor(item)} />)}
-            </div>
-          )}
-          {nav.workspace.length > 0 && (
-            <div className="nav-group">
-              <p className="nav-label">Workspace</p>
-              {nav.workspace.map((item) => <NavLink key={item.to} item={item} path={path} onNavigate={onClose} badge={badgeFor(item)} />)}
-            </div>
-          )}
+          <div className="nav-list">
+            {nav.groups.map((group) => (
+              <NavGroup key={group.id} group={group} path={path} onNavigate={onClose} badgeFor={badgeFor}
+                folded={Boolean(group.label) && folded.includes(group.id)} onToggle={() => toggleGroup(group.id)} />
+            ))}
+          </div>
         </nav>
         <div className="sidebar-foot">
-          <MakerCredit />
-          <span className="sidebar-version">v2.0</span>
+          <BrandCard name={platform.appName} />
         </div>
       </aside>
     </>
