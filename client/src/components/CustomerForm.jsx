@@ -45,6 +45,12 @@ export function customerProblems(form) {
   return '';
 }
 
+// "Business name, GST details, address and mobile number were" — what the GST reply filled in.
+function filledText(data) {
+  const parts = ['Business name', 'GST details', 'address', data.phones?.length && `mobile number${data.phones.length > 1 ? 's' : ''}`, data.email && 'email'].filter(Boolean);
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)} were`;
+}
+
 function GstinBlock({ value, onChange, onUseExisting }) {
   const { user } = useApp() || {};
   const latest = useRef(value);
@@ -83,6 +89,17 @@ function GstinBlock({ value, onChange, onUseExisting }) {
           companyName: fill(current.companyName, data.tradeName || data.legalName || data.companyName),
           gstSource: result.source === 'provider' ? 'provider' : 'customer',
         });
+        // Paid GST services can also send the registered mobile numbers and email: the first number
+        // fills an empty Mobile, the rest go under Business numbers, and the email fills an empty Email.
+        if (result.source === 'provider') {
+          const tail = (number) => digits(number).slice(-10);
+          const numbers = data.phones || [];
+          if (numbers.length && !String(current.phone || '').trim()) patch.phone = numbers[0];
+          const known = new Set([patch.phone || current.phone, ...(current.phones || []).map((item) => item.number)].filter(Boolean).map(tail));
+          const extra = numbers.filter((number) => !known.has(tail(number))).map((number) => ({ number, label: 'From GST' }));
+          if (extra.length) patch.phones = [...(current.phones || []), ...extra].slice(0, 10);
+          if (data.email) patch.email = fill(current.email, data.email);
+        }
         const address = data.address || {};
         patch.address = Object.fromEntries(Object.entries({ ...current.address, ...patch.address }).map(([key, now]) => [key, key === 'country' ? now : fill(now, address[key])]));
       } else {
@@ -111,7 +128,7 @@ function GstinBlock({ value, onChange, onUseExisting }) {
         <div>
           <strong>{result.data.legalName || result.data.tradeName}</strong>
           <span>{[result.data.status && `GST ${result.data.status.toLowerCase()}`, result.data.registeredOn && `registered ${dateLong(result.data.registeredOn)}`, result.state].filter(Boolean).join(' · ')}</span>
-          <small>Business name, GST details and address were filled in from GST records{result.cached ? ' (saved copy)' : ''}. Check them below.</small>
+          <small>{filledText(result.data)} filled in from GST records{result.cached ? ' (saved copy)' : ''}. Check them below.</small>
         </div>
       </div>
     );

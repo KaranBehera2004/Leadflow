@@ -84,6 +84,52 @@ function isoDate(value) {
   return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : raw;
 }
 
+// Some paid services also send the phone numbers and email registered with GST. They can sit
+// anywhere in the reply (data.mobile, contact_details.principal.mobile…), so look everywhere.
+// Masked values (98XXXXXX10, ab***@x.com) are left out.
+const PHONE_KEYS = new Set(['mobile', 'mobile_number', 'mobilenumber', 'mobile_no', 'mobileno', 'mob', 'mb', 'phone', 'phone_number', 'phonenumber', 'contact_number', 'contactnumber', 'mobiles', 'mobile_numbers', 'phones', 'phone_numbers']);
+const EMAIL_KEYS = new Set(['email', 'email_id', 'emailid', 'email_address', 'emailaddress', 'em', 'emails', 'email_ids']);
+
+function cleanPhone(value) {
+  const raw = textOf(value);
+  if (!raw || /[x*•]/i.test(raw)) return '';
+  let number = raw.replace(/\D/g, '');
+  if (number.length === 12 && number.startsWith('91')) number = number.slice(2);
+  if (number.length === 11 && number.startsWith('0')) number = number.slice(1);
+  return number.length >= 10 && number.length <= 13 ? number : '';
+}
+
+function cleanEmail(value) {
+  const raw = textOf(value).toLowerCase();
+  return /^[^\s@*]+@[^\s@*]+\.[a-z]{2,}$/.test(raw) ? raw : '';
+}
+
+/** Phone numbers (up to 5) and the first email anywhere in a provider's reply. */
+export function findContacts(reply) {
+  const phones = [];
+  const emails = [];
+  const take = (list, clean, value) => {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item && typeof item === 'object') continue;
+      for (const piece of String(item ?? '').split(/[,;/]|\s+or\s+/)) {
+        const cleaned = clean(piece);
+        if (cleaned && !list.includes(cleaned)) list.push(cleaned);
+      }
+    }
+  };
+  const walk = (node, depth) => {
+    if (!node || typeof node !== 'object' || depth > 8) return;
+    for (const [key, value] of Object.entries(node)) {
+      const name = key.toLowerCase();
+      if (PHONE_KEYS.has(name)) take(phones, cleanPhone, value);
+      else if (EMAIL_KEYS.has(name)) take(emails, cleanEmail, value);
+      if (value && typeof value === 'object') walk(value, depth + 1);
+    }
+  };
+  walk(reply, 0);
+  return { phones: phones.slice(0, 5), email: emails[0] || '' };
+}
+
 export function normalizeTaxpayer(reply) {
   const record = findTaxpayer(reply);
   if (!record) return null;
@@ -112,6 +158,7 @@ export function normalizeTaxpayer(reply) {
     taxpayerType: pick('dty', 'taxpayer_type', 'taxpayerType'),
     natureOfBusiness: (Array.isArray(nature) ? nature : [nature]).map(textOf).filter(Boolean),
     fullAddress,
+    ...findContacts(reply),
     address: {
       line1: line1 || (!street && !locality ? fullAddress : ''),
       line2: [street, locality !== city ? locality : ''].filter(Boolean).join(', '),
