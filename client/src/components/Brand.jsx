@@ -4,7 +4,7 @@ import { cx } from './ui';
 
 // The JustConnect logo with the product name beside it. Both colourways are in the page
 // and CSS shows the one that suits the background, so the logo never flickers when the
-// theme changes. tone="dark" always uses the white logo (for the navy sidebar).
+// theme changes. tone="dark" always uses the white logo (for dark backgrounds).
 // The hidden one is lazy, so it is only downloaded if the theme ever shows it.
 export function BrandLockup({ name = 'LeadFlow', tone = 'auto', className }) {
   return (
@@ -21,6 +21,25 @@ export function MakerCredit({ className }) {
     <div className={cx('maker', className)}>
       <span className="maker-mark" aria-hidden="true"><img src="/brand/impactvibes-mark.png" alt="" width={192} height={192} /></span>
       <span className="maker-text">A product by <b>Impactvibes Pvt Ltd.</b></span>
+    </div>
+  );
+}
+
+// The JustConnect card at the bottom of the sidebar: logo, version, what the product does,
+// and the maker. Both logo colourways are in the page; CSS shows the one for the theme.
+export function BrandCard({ name = 'LeadFlow', version = 'v2.0' }) {
+  return (
+    <div className="brand-card">
+      <div className="brand-card-top">
+        <img className="brand-card-logo for-light" src="/brand/logo-full-light.png" alt="JustConnect" width={1158} height={186} decoding="async" />
+        <img className="brand-card-logo for-dark" src="/brand/logo-full-dark.png" alt="JustConnect" width={1162} height={192} loading="lazy" decoding="async" />
+        <span className="brand-card-version">{version}</span>
+      </div>
+      <p className="brand-card-tag"><b>{name}</b>: leads, quotations and follow-ups for your whole team, in one place.</p>
+      <div className="brand-card-maker">
+        <span className="maker-mark" aria-hidden="true"><img src="/brand/impactvibes-mark.png" alt="" width={192} height={192} /></span>
+        <span>A product by <b>Impactvibes Pvt Ltd.</b></span>
+      </div>
     </div>
   );
 }

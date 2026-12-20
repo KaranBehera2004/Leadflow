@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { businessUnavailable, protect, requireFeature, workspace } from '../middleware/auth.js';
-import { canEditLead, canSeeLead, isOwner } from '../lib/access.js';
+import { TEMPLATE_FIELD_KEYS, WHATSAPP_TEAM_ROLES } from '../config/defaults.js';
+import { canEditLead, canSeeLead, isManager, isOwner } from '../lib/access.js';
 import { quotationSettingsOf } from '../lib/business.js';
 import { badRequest, forbidden, isId, notFound, str, wrap } from '../lib/http.js';
 import { PEOPLE, populateLead } from '../lib/leadView.js';
@@ -21,6 +22,8 @@ import User from '../models/User.js';
 const router = Router();
 router.use(protect, workspace, requireFeature('whatsapp'));
 const ownersOnly = (req, res, next) => (isOwner(req.user) ? next() : next(forbidden('Only the Business Admin can change the WhatsApp connection.')));
+const managersOnly = (req, res, next) => (isManager(req.user) ? next() : next(forbidden('Only the Business Admin and managers can save template fields for the team.')));
+const ROLE_NAMES = { business_admin: 'Business Admin', operational_manager: 'Operational Manager' };
 
 // What a key must be allowed to do for LeadFlow, with the words the WhatsApp app uses for it.
 const NEEDED = [['contacts:write', 'Add and update customers'], ['templates:read', 'Read templates'], ['messages:send', 'Send messages']];
@@ -107,14 +110,20 @@ router.delete('/', ownersOnly, wrap(async (req, res) => {
   return res.json({ connection: { connected: false } });
 }));
 
-// Approved templates that can go from the chosen number. for=quotation: the ones with a document
-// heading (the PDF goes there); otherwise the rest (a document heading would carry its sample file).
+// Approved templates that can go from the chosen number, each with the fields the team saved for its
+// blanks. for=quotation: only those with a Document heading (the quotation PDF goes there); otherwise
+// all, a Document one marked `document` (it can go only with an approved quotation).
 router.get('/templates', wrap(async (req, res) => {
   const { apiKey, number } = connectionOf(req.business);
   const { templates = [] } = await whatsappCall(apiKey, 'GET', '/templates');
   const forQuotation = req.query.for === 'quotation';
+  // A template belongs to one WhatsApp account, so only that account's numbers can send it. The app
+  // lists, for each template, which of this key's numbers can: an empty list means none of them can
+  // (a template of another account, e.g. another business's, or the number's account before it moved).
+  // Only an older app leaves `numbers` out; then every template is offered.
+  const fromNumber = (template) => !number || !Array.isArray(template.numbers) || template.numbers.some((phone) => digits(phone) === digits(number.phone));
   const list = templates
-    .filter((template) => !number || !template.numbers?.length || template.numbers.some((phone) => digits(phone) === digits(number.phone)))
+    .filter(fromNumber)
     .map((template) => {
       const document = Boolean(template.header?.needsMedia && template.header.mediaType === 'DOC');
       const buttonValue = (template.buttons || []).some((button) => button.needsValue);
@@ -131,8 +140,40 @@ router.get('/templates', wrap(async (req, res) => {
         unavailable: buttonValue ? 'Has a button that needs a value. Send it from the WhatsApp app.' : '',
       };
     })
-    .filter((template) => (forQuotation ? template.document : !template.document));
+    .filter((template) => (forQuotation ? template.document : true))
+    .map((template) => {
+      const saved = (req.business.whatsappTemplateFields || []).find((item) => item.templateId === template.templateId);
+      return { ...template, fields: saved ? { blanks: saved.blanks || {}, headerBlanks: saved.headerBlanks || {}, savedAt: saved.savedAt } : null };
+    });
   return res.json({ templates: list, number });
+}));
+
+// Saves where a template's blanks take their values from, for everyone in the business.
+const cleanFields = (raw) => Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {})
+  .filter(([key, value]) => /^\d{1,2}$/.test(key) && TEMPLATE_FIELD_KEYS.includes(value?.field))
+  .slice(0, 30)
+  .map(([key, value]) => [key, value.field === 'custom' ? { field: 'custom', text: str(value.text, 200) } : { field: value.field }]));
+router.put('/templates/:templateId/fields', managersOnly, wrap(async (req, res) => {
+  const templateId = str(req.params.templateId, 120);
+  if (!templateId) throw badRequest('Choose a template.');
+  const entry = { templateId, name: str(req.body.name, 120), blanks: cleanFields(req.body.blanks), headerBlanks: cleanFields(req.body.headerBlanks), savedBy: req.user._id, savedAt: new Date() };
+  const list = (req.business.whatsappTemplateFields || []).filter((item) => item.templateId !== templateId);
+  req.business.whatsappTemplateFields = [entry, ...list].slice(0, 200);
+  await req.business.save();
+  return res.json({ fields: { blanks: entry.blanks, headerBlanks: entry.headerBlanks, savedAt: entry.savedAt } });
+}));
+
+// The people a member can message on WhatsApp from a lead: the one they report to first, then the
+// Business Admin and the Operational Managers. Someone without a mobile number is listed, unusable.
+router.get('/team', wrap(async (req, res) => {
+  const people = await User.find({ business: req.business._id, isActive: true, role: { $in: WHATSAPP_TEAM_ROLES }, _id: { $ne: req.user._id } })
+    .select('firstName lastName role phone').lean();
+  const mine = String(req.user.reportsTo || '');
+  const rank = (person) => (String(person._id) === mine ? 0 : person.role === 'business_admin' ? 1 : 2);
+  people.sort((a, b) => rank(a) - rank(b) || personName(a).localeCompare(personName(b)));
+  return res.json({
+    team: people.map((person) => ({ _id: person._id, name: personName(person), role: person.role, roleName: ROLE_NAMES[person.role] || person.role, phone: person.phone || '', mine: String(person._id) === mine })),
+  });
 }));
 
 // ---------- Sending from a lead ----------
@@ -148,23 +189,25 @@ function customerNumber(value) {
   return plain.length >= 11 && plain.length <= 15 ? `+${plain}` : '';
 }
 
+// A template value as WhatsApp takes it: one line, no tabs, never more than 4 spaces in a row.
+const oneLine = (value) => String(value ?? '').replace(/[\r\n\t]+/g, ' ').replace(/ {5,}/g, '    ');
 const valuesFrom = (raw) => Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {})
   .filter(([key]) => /^\d{1,2}$/.test(key))
-  .map(([key, value]) => [key, str(value, 500)]));
+  .map(([key, value]) => [key, str(oneLine(value), 500)]));
 
-// The customer in the WhatsApp app: found by number, else added. An existing customer keeps the name
-// the team there gave them.
-async function ensureContact(apiKey, to, customer) {
+// The person in the WhatsApp app: found by number, else added. An existing contact keeps the name
+// the team there gave them. person: { contactName, companyName, email, tags }.
+async function ensureContact(apiKey, to, person) {
   try {
     await whatsappCall(apiKey, 'GET', `/contacts/${encodeURIComponent(to)}`);
   } catch (error) {
     if (!['CONTACT_NOT_FOUND', 'SCOPE_MISSING', 'PERMISSION_DENIED'].includes(error.extra?.code)) throw error;
     await whatsappCall(apiKey, 'POST', '/contacts', {
       phone: to,
-      name: str(customer.contactName || customer.companyName, 120) || undefined,
-      company: str(customer.companyName, 120) || undefined,
-      email: customer.email || undefined,
-      tags: ['LeadFlow'],
+      name: str(person.contactName || person.companyName, 120) || undefined,
+      company: str(person.companyName, 120) || undefined,
+      email: person.email || undefined,
+      tags: person.tags || ['LeadFlow'],
     });
   }
 }
@@ -179,8 +222,18 @@ router.post('/lead/:id/send', wrap(async (req, res) => {
   if (!kind) throw badRequest('Choose what to send.');
   const customer = lead.customer;
   if (!customer) throw badRequest('This lead has no customer to message.');
-  const to = customerNumber(body.to || customer.whatsapp || customer.phone);
+  // To a team member (their Business Admin or Operational Manager), or to the customer.
+  let member = null;
+  if (body.teamMember) {
+    member = isId(body.teamMember)
+      ? await User.findOne({ _id: body.teamMember, business: req.business._id, isActive: true, role: { $in: WHATSAPP_TEAM_ROLES } }).select('firstName lastName role phone email')
+      : null;
+    if (!member) throw badRequest('Choose the Business Admin or an Operational Manager of this business.');
+    if (!customerNumber(member.phone)) throw badRequest(`${personName(member)} has no mobile number saved. Add it in Team, then try again.`);
+  }
+  const to = customerNumber(member ? member.phone : body.to || customer.whatsapp || customer.phone);
   if (!to) throw badRequest('Enter the customer’s WhatsApp number: 10 digits, or with the country code (+…).');
+  const toText = member ? `${personName(member)} (${ROLE_NAMES[member.role] || member.role}, ${to})` : to;
   const requestId = /^[A-Za-z0-9_-]{8,60}$/.test(String(body.requestId || '')) ? body.requestId : crypto.randomUUID().replace(/-/g, '');
   const { apiKey, number } = connectionOf(req.business);
   const from = number?.id;
@@ -218,17 +271,22 @@ router.post('/lead/:id/send', wrap(async (req, res) => {
     }
   }
 
-  await ensureContact(apiKey, to, customer);
+  await ensureContact(apiKey, to, member
+    ? { contactName: personName(member), companyName: req.business.name, email: member.email, tags: ['LeadFlow', 'Team'] }
+    : customer);
   const result = await whatsappCall(apiKey, 'POST', call[0], call[1], { idempotencyKey: `lf-${requestId}-${kind}${kind === 'quotation' && templateId ? '-template' : ''}` });
   const sent = result.message || {};
   // A retry of a send that already went (same request) gets the same message back: note it once.
   const noted = sent.id && lead.activities.some((activity) => activity.type === 'whatsapp' && String(activity.metadata?.messageId || '') === String(sent.id));
   if (!noted) {
-    lead.activities.push({ type: 'whatsapp', text: `${text} to ${to}`, actor: req.user._id, metadata: { kind, messageId: sent.id || null, status: sent.status || 'queued', to, from: number?.phone || '' } });
+    lead.activities.push({
+      type: 'whatsapp', text: `${text} to ${toText}`, actor: req.user._id,
+      metadata: { kind, messageId: sent.id || null, status: sent.status || 'queued', to, from: number?.phone || '', ...(member ? { teamMember: member._id } : {}) },
+    });
     await lead.save();
   }
   await populateLead(lead);
-  return res.status(201).json({ lead, canEdit: true, message: sent, to });
+  return res.status(201).json({ lead, canEdit: true, message: sent, to, ...(member ? { teamMember: { name: personName(member), role: ROLE_NAMES[member.role] || member.role } } : {}) });
 }));
 
 export default router;

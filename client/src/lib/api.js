@@ -191,6 +191,8 @@ export const api = {
     disconnect: () => del('/whatsapp'),
     templates: (purpose) => get('/whatsapp/templates', purpose ? { for: purpose } : undefined),
     send: (leadId, body) => post(`/whatsapp/lead/${leadId}/send`, body),
+    saveFields: (templateId, body) => put(`/whatsapp/templates/${encodeURIComponent(templateId)}/fields`, body),
+    team: () => get('/whatsapp/team'),
   },
   deletedLeads: {
     list: (query) => get('/deleted-leads', query),
@@ -199,6 +201,6 @@ export const api = {
     restore: (ids) => post('/deleted-leads/restore', { ids }),
     purge: (ids) => post('/deleted-leads/purge', { ids }),
   },
-  dashboard: () => get('/dashboard', { tz: tz() }),
+  dashboard: (period) => get('/dashboard', { tz: tz(), period }),
   reports: (query) => get('/dashboard/reports', { tz: tz(), ...query }),
 };

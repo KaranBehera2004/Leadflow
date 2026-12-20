@@ -12,8 +12,526 @@
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
 }
 
-.dash-follow {
-  grid-row: span 2;
+/* The business dashboard: the period, four headline numbers, the trend and the pipeline,
+   the team, the Operational Managers, then what needs attention and the latest activity. */
+.dashboard {
+  display: grid;
+  gap: 16px;
+}
+
+.dashboard > .page-head {
+  margin-bottom: 0;
+  align-items: center;
+}
+
+.dashboard > :not(.page-head) {
+  transition: opacity 0.2s ease;
+}
+
+.dashboard.is-loading > :not(.page-head) {
+  opacity: 0.6;
+}
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.kpi {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 16px 18px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: inherit;
+}
+
+.kpi-link {
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.kpi-link:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-md);
+  text-decoration: none;
+}
+
+.kpi-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.kpi-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.kpi-good .kpi-icon {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.kpi-label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kpi-value {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kpi-sub {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.kpi-prev {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dashboard .dash-grid.dash-grid-main {
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.dashboard .dash-grid.dash-grid-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.dashboard .dash-grid.dash-grid-two > :only-child {
+  grid-column: 1 / -1;
+}
+
+/* The pipeline card keeps three small figures at its foot, level with the trend beside it. */
+.dash-pipeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.pipeline-foot {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: auto 0 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--line);
+}
+
+.dashboard .pipeline-foot {
+  margin-top: auto;
+}
+
+.pipeline-foot > div {
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--surface-2);
+}
+
+.pipeline-foot dt {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipeline-foot dd {
+  margin: 2px 0 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.pipeline-foot dd.dash-overdue {
+  color: var(--bad-strong);
+}
+
+/* The team table. */
+.dash-team-tabs {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.dash-team-table td {
+  padding-top: 10px;
+  padding-bottom: 10px;
+  white-space: nowrap;
+}
+
+.dash-team-table td.num b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.dash-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dash-person > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.dash-person strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dash-person small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.dash-person-none {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--muted);
+}
+
+.dash-overdue {
+  color: var(--bad-strong);
+  font-weight: 600;
+}
+
+/* Operational managers, one card each. */
+.dash-section-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: 10px;
+}
+
+.dash-section-head h2 {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.dash-section-head p {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.om-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.om-card {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.om-card header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.om-card header > span {
+  display: grid;
+  min-width: 0;
+}
+
+.om-card header strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.om-card header small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.om-card dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--line);
+}
+
+.om-card dl > div {
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--surface-2);
+}
+
+.om-card dt {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.om-card dd {
+  display: grid;
+  margin: 2px 0 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.om-card dd.dash-overdue {
+  color: var(--bad-strong);
+}
+
+.om-card dd small {
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.om-agents {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.om-agents svg {
+  flex: none;
+}
+
+.om-agents span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Needs attention: one row per kind of waiting work, coloured only when there is some. */
+.attention-list {
+  list-style: none;
+}
+
+.attention-list li {
+  border-bottom: 1px solid var(--line);
+}
+
+.attention-list li:last-child {
+  border-bottom: 0;
+}
+
+.attention-list a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 20px;
+  color: var(--muted);
+}
+
+.attention-list a:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+
+.attention-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 9px;
+  background: var(--hover);
+  color: var(--muted);
+}
+
+.attention-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.attention-count {
+  min-width: 28px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.attention-go {
+  flex: none;
+  color: var(--faint);
+}
+
+.attention-warn,
+.attention-bad,
+.attention-good {
+  color: var(--ink);
+}
+
+.attention-list .attention-warn .attention-label,
+.attention-list .attention-bad .attention-label,
+.attention-list .attention-good .attention-label {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.attention-warn .attention-icon { background: var(--warn-soft); color: var(--warn); }
+.attention-bad .attention-icon { background: var(--bad-soft); color: var(--bad); }
+.attention-good .attention-icon { background: var(--good-soft); color: var(--good); }
+.attention-warn .attention-count,
+.attention-good .attention-count { color: var(--ink); }
+.attention-bad .attention-count { color: var(--bad-strong); }
+
+.order-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.dash-orders .recent-main small,
+.dash-recent .recent-main small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard .dash-grid.dash-grid-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .dashboard .dash-grid.dash-grid-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard > .page-head .page-actions {
+    width: 100%;
+  }
+
+  .dash-period {
+    width: 100%;
+  }
+
+  .dash-period button {
+    flex: 1;
+  }
+
+  .kpi {
+    padding: 14px;
+  }
+
+  .kpi-value {
+    font-size: 23px;
+  }
+}
+
+@media (max-width: 480px) {
+  .kpi-row {
+    gap: 10px;
+  }
+
+  .kpi {
+    padding: 12px;
+  }
+
+  .kpi-top {
+    margin-bottom: 8px;
+  }
+
+  .kpi-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .kpi-value {
+    font-size: 21px;
+  }
+
+  .kpi-prev {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+}
+
+@media (max-width: 340px) {
+  .kpi-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .follow-mini {
@@ -2417,9 +2935,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .dash-follow {
-    grid-row: auto;
-  }
 
   .details-step,
   .products-step {
@@ -2834,6 +3349,133 @@
 
 @media (max-width: 640px) {
   .wa-route {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Template values: one row per blank — where it sits, where its value comes from, and the value. */
+.wa-blanks {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.wa-blanks > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.wa-blanks > header strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.wa-blanks > header small,
+.wa-blanks-save small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wa-blank {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+}
+
+.wa-blank + .wa-blank {
+  border-top: 1px solid var(--line);
+}
+
+.wa-blank-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wa-blank-key {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius-xs);
+  background: var(--wa-soft);
+  color: var(--wa);
+  font: 600 11.5px/1.6 var(--mono);
+}
+
+.wa-blank-where small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.wa-blank-where mark {
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.wa-blank-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 8px;
+}
+
+.wa-blank-inputs .input-affix:last-child {
+  padding-right: 2px;
+}
+
+.wa-blank.is-missing .input-wrap:not(:focus-within) {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+}
+
+.wa-blanks > .field-hint {
+  margin: 0;
+  padding: 0 14px 10px;
+}
+
+.wa-blanks-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.wa-blanks-save .wa-blanks-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--good);
+  font-weight: 600;
+}
+
+.wa-blanks-save .field-error {
+  flex-basis: 100%;
+}
+
+.wa-doc-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+@media (max-width: 520px) {
+  .wa-blank-inputs {
     grid-template-columns: 1fr;
   }
 }
