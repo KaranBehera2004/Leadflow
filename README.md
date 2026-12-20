@@ -110,6 +110,8 @@ Without a provider, the app still checks every GSTIN (check digit, state code, P
 - **Cashfree GSTIN verification**: enter the client ID and secret from the Cashfree dashboard.
 - **Other provider (URL)**: any service that answers in the GST portal's format (`lgnm`, `tradeNam`, `pradr`, …). Put `{gstin}` in the URL where the number goes and `{key}` where the API key goes.
 
+**Mobile and email from GST**: the government's public GST data has no phone or email, but some paid services (a "GST advanced" or "GST to contact" API) return the numbers and email the business registered with GST. Connect one as **Other provider (URL)**: whenever its reply carries them (`mobile`, `email`, `contact_details…`, lists included; masked values are skipped), the customer form fills an empty **Mobile** with the first number, adds the rest under **Business numbers** (labelled "From GST") and fills an empty **Email**. Check with the service that its data is collected with consent.
+
 Use **Test** to see the provider's reply before saving. Keys are stored encrypted, and replies are kept for 30 days (changeable) so repeat lookups cost nothing. Business users never see which provider is used.
 
 ## Quotations
