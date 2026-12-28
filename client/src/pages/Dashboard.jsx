@@ -9,6 +9,8 @@ import { count, customerName, followUpState, followUpText, greeting, inr, inrCom
 import { ROLE_LABELS } from '../lib/meta';
 import { BarList, ChartCard, ChartLegend, GroupedColumns } from '../components/Charts';
 import { Avatar, Button, Card, EmptyState, Notice, PageHeader, Segmented, Spinner, StagePill, cx } from '../components/ui';
+import WhatsAppCall from '../components/WhatsAppCall';
+import { whatsappReady } from '../components/WhatsAppSend';
 
 // The period buttons, and how each one names the span just before it.
 const PERIODS = [
@@ -128,7 +130,10 @@ function TeamTable({ team, roles }) {
 }
 
 export default function Dashboard() {
-  const { user, business, permissions, openComposer, stageOf, dataVersion } = useApp();
+  const { user, business, permissions, openComposer, stageOf, dataVersion, bumpData } = useApp();
+  // The phone button calls on WhatsApp from this browser when WhatsApp is connected (components/WhatsAppCall.jsx).
+  const [calling, setCalling] = useState(null);
+  const canCall = whatsappReady(business, permissions);
   const [period, setPeriod] = useState(readPeriod);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -318,7 +323,9 @@ export default function Dashboard() {
                       </span>
                       <StagePill stage={stageOf(lead.stage)} size="sm" />
                     </a>
-                    {lead.customer?.phone && <a className="icon-btn icon-btn-sm" href={`tel:${lead.customer.phone}`} aria-label={`Call ${customerName(lead.customer)}`} title="Call"><Phone size={15} /></a>}
+                    {lead.customer?.phone && (canCall
+                      ? <button type="button" className="icon-btn icon-btn-sm" onClick={() => setCalling(lead)} aria-label={`Call ${customerName(lead.customer)} on WhatsApp`} title="WhatsApp call"><Phone size={15} /></button>
+                      : <a className="icon-btn icon-btn-sm" href={`tel:${lead.customer.phone}`} aria-label={`Call ${customerName(lead.customer)}`} title="Call"><Phone size={15} /></a>)}
                   </li>
                 );
               })}
@@ -401,6 +408,10 @@ export default function Dashboard() {
             <Button icon={Plus} onClick={() => openComposer()}>New lead</Button>
           </div>
         </Card>
+      )}
+      {calling && (
+        <WhatsAppCall kind="lead" id={calling._id} customer={calling.customer} to={calling.customer?.whatsapp || calling.customer?.phone}
+          onClose={() => setCalling(null)} onEnded={() => bumpData?.()} />
       )}
     </div>
   );

@@ -4,9 +4,14 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useConfirm, useToast } from '../lib/context';
+import { emailReady } from '../lib/email';
 import { count, customerName, dateLong, districtOf, inr, leadNo, personName, relative } from '../lib/format';
 import { navigate } from '../lib/router';
+import EmailSend from '../components/EmailSend';
+import { CustomerEmails } from '../components/EmailView';
 import { CustomerForm, customerPayload, customerProblems, customerToForm, emptyCustomer } from '../components/CustomerForm';
+import WhatsAppCall from '../components/WhatsAppCall';
+import { whatsappReady } from '../components/WhatsAppSend';
 import {
   Avatar, Badge, Button, Card, Drawer, EmptyState, IconButton, KeyValue, Menu, Modal, Notice, PageHeader, Segmented, Spinner, StagePill, StatusBadge, Tabs,
 } from '../components/ui';
@@ -63,13 +68,23 @@ export function CustomerModal({ customer, members, onClose, onSaved }) {
 }
 
 function CustomerDrawer({ id, members, onClose, onChanged }) {
-  const { permissions, openComposer, stageOf } = useApp();
+  const { business, permissions, openComposer, stageOf } = useApp();
   const toast = useToast();
   const confirm = useConfirm();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('details');
   const [editing, setEditing] = useState(false);
+  // The numbers call on WhatsApp from this browser when WhatsApp is connected (components/WhatsAppCall.jsx).
+  const [calling, setCalling] = useState('');
+  const canCall = whatsappReady(business, permissions);
+  // Emails go through the business's Brevo account when it is connected, else the person's own mail app.
+  const canEmail = emailReady(business, permissions);
+  const [writing, setWriting] = useState(false);
+  const [emailsSent, setEmailsSent] = useState(0);
+  const dial = (number, label = number) => (canCall
+    ? <button type="button" className="contact-call" onClick={() => setCalling(number)} title={`WhatsApp call ${number}`}>{label}</button>
+    : <a href={`tel:${number}`}>{label}</a>);
 
   useEffect(() => {
     let cancelled = false;
@@ -134,12 +149,18 @@ function CustomerDrawer({ id, members, onClose, onChanged }) {
             <div><span>Won</span><strong>{inr(wonValue)}</strong></div>
           </div>
           <div className="quick-contact">
-            {customer.phone && <a className="btn btn-secondary btn-sm" href={`tel:${customer.phone}`}><Phone size={14} /><span>Call</span></a>}
+            {customer.phone && (canCall
+              ? <Button size="sm" variant="secondary" icon={Phone} onClick={() => setCalling(customer.whatsapp || customer.phone)}>Call</Button>
+              : <a className="btn btn-secondary btn-sm" href={`tel:${customer.phone}`}><Phone size={14} /><span>Call</span></a>)}
             {customer.phone && <a className="btn btn-secondary btn-sm" href={waLink(customer.whatsapp || customer.phone)} target="_blank" rel="noreferrer"><MessageCircle size={14} /><span>WhatsApp</span></a>}
-            {customer.email && <a className="btn btn-secondary btn-sm" href={`mailto:${customer.email}`}><Mail size={14} /><span>Email</span></a>}
+            {canEmail
+              ? <Button size="sm" variant="secondary" icon={Mail} onClick={() => setWriting(true)}>Email</Button>
+              : customer.email && <a className="btn btn-secondary btn-sm" href={`mailto:${customer.email}`}><Mail size={14} /><span>Email</span></a>}
           </div>
-          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'details', label: 'Details' }, { id: 'leads', label: 'Leads', count: leads.length }]} />
-          {tab === 'details' ? (
+          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'details', label: 'Details' }, { id: 'leads', label: 'Leads', count: leads.length }, canEmail && { id: 'emails', label: 'Emails' }]} />
+          {tab === 'emails' ? (
+            <CustomerEmails customerId={customer._id} version={emailsSent} action={<Button size="sm" icon={Mail} onClick={() => setWriting(true)}>Send email</Button>} />
+          ) : tab === 'details' ? (
             <div className="cust-details">
               <Card title="Business">
                 <dl className="kv-grid">
@@ -165,13 +186,13 @@ function CustomerDrawer({ id, members, onClose, onChanged }) {
                 <dl className="kv-grid">
                   <KeyValue label="Contact person">{customer.contactName}</KeyValue>
                   <KeyValue label="Designation">{customer.designation}</KeyValue>
-                  <KeyValue label="Mobile">{customer.phone && <a href={`tel:${customer.phone}`}>{customer.phone}</a>}</KeyValue>
+                  <KeyValue label="Mobile">{customer.phone && dial(customer.phone)}</KeyValue>
                   <KeyValue label="WhatsApp">{customer.whatsapp}</KeyValue>
                   <KeyValue label="Alternate phone">{customer.altPhone}</KeyValue>
                   {(customer.phones || []).map((item) => (
-                    <KeyValue key={item.number} label={item.label || 'Business number'}><a href={`tel:${item.number}`}>{item.number}</a></KeyValue>
+                    <KeyValue key={item.number} label={item.label || 'Business number'}>{dial(item.number)}</KeyValue>
                   ))}
-                  <KeyValue label="Email">{customer.email && <a href={`mailto:${customer.email}`}>{customer.email}</a>}</KeyValue>
+                  <KeyValue label="Email">{customer.email && (canEmail ? <button type="button" className="contact-call contact-email" onClick={() => setWriting(true)} title={`Email ${customer.email}`}>{customer.email}</button> : <a href={`mailto:${customer.email}`}>{customer.email}</a>)}</KeyValue>
                 </dl>
               </Card>
               <Card title="Address">
@@ -208,6 +229,15 @@ function CustomerDrawer({ id, members, onClose, onChanged }) {
       {editing && customer && (
         <CustomerModal customer={customer} members={members} onClose={() => setEditing(false)}
           onSaved={(saved) => { setData((current) => ({ ...current, customer: saved })); onChanged(); }} />
+      )}
+      {calling && customer && <WhatsAppCall kind="customer" id={customer._id} customer={customer} to={calling} onClose={() => setCalling('')} />}
+      {writing && customer && (
+        <EmailSend customer={customer} onClose={() => setWriting(false)}
+          onSent={() => {
+            setEmailsSent((times) => times + 1);
+            // The address typed for a customer without one may have been saved.
+            if (!customer.email) api.customers.get(id).then(setData).catch(() => {});
+          }} />
       )}
     </Drawer>
   );

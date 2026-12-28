@@ -1,5 +1,6 @@
 import app from './app.js';
 import { connectDatabase } from './config/db.js';
+import { rememberAddress } from './lib/publicAddress.js';
 import { migrate } from './migrate.js';
 
 const port = Number(process.env.PORT || 5051);
@@ -16,5 +17,6 @@ connectDatabase()
   .then((notes) => {
     notes.forEach((note) => console.info(`Updated: ${note}`));
     app.listen(port, () => console.info(`LeadFlow API listening on http://localhost:${port}`));
+    rememberAddress().catch(() => {}); // tried again at the next start
   })
   .catch((error) => { console.error(`Failed to start the API: ${error.message}`); process.exit(1); });

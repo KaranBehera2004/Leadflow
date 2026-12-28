@@ -27,7 +27,7 @@ OBD and more) and the quote, with GST, is worked out for them.
 - **Deleting leads**: the Business Admin deletes any lead; Admins any lead and Agents their own, unless the Business Admin switches that off (Settings → Access rules). A deleted lead disappears from the business and waits in the Super Admin's **Deleted leads**, which shows who deleted it and why; the Super Admin restores it or deletes it permanently.
 - **Stages**: Identified → Product demo → Quotation → Approval pending → Approval received → Order closed. Order closed is the "won" stage. Lost is separate and needs a reason. Business Admins can rename, recolour, reorder and add stages. Moving a lead (a click on its stage, **Mark won**, or a drop on the board) asks first: going forward, each stage left behind (the current one and any skipped) must be ticked as done; an optional note is saved with the move in the lead's history.
 - **Customers** with full business, GST, contact and address details. Typing a GSTIN checks it and fills the business name, PAN, GST status and address (see GST auto-fill). Whatever an agent saves, the Business Admin sees.
-- **Follow-ups**: overdue, today and upcoming lists, with call/WhatsApp buttons and "log and plan next".
+- **Follow-ups**: overdue, today and upcoming lists, with call, WhatsApp and email buttons and "log and plan next".
 - **Quotations**: a printable A4 quotation for every lead (Print → Save as PDF), using the business's address, terms and bank details.
 - **Catalog editor**: every product card, plan, price, rate line, one-time cost and add-on can be edited, duplicated, hidden or reordered. "Load the JustConnect catalog" restores the standard cards.
 - **Reports**: stage funnel, monthly leads and won value, team performance, products, lead sources and lost reasons for any period.
@@ -62,9 +62,10 @@ The deployed app opens at **https://leadflow-app-git-main-karanbehera844-7153.ve
 | `SETUP_KEY` | A one-time key, used only to create the first Super Admin. |
 | `CLIENT_URL` | Where the screens run: `https://leadflow-app-git-main-karanbehera844-7153.vercel.app`. Separate multiple allowed origins with commas. |
 | `PORT` | API port, `5051` by default. |
-| `SECRETS_KEY` | Optional. Encrypts the GST provider key and each business's WhatsApp key in the database, and signs quotation links; defaults to `JWT_SECRET`, so without it a new `JWT_SECRET` means entering those keys again. |
+| `SECRETS_KEY` | Optional. Encrypts the GST provider key and each business's WhatsApp and Brevo keys in the database, and signs quotation links; defaults to `JWT_SECRET`, so without it a new `JWT_SECRET` means entering those keys again. |
 | `WHATSAPP_API_URL` | Optional. The JustConnect WhatsApp business API; `https://api-chat.justconnect.biz/api/v1` by default (the WABA server on AWS since 10 Dec 2026). |
-| `PUBLIC_API_URL` | Optional. This API's public address (for example `https://leadflow-api-z5do.onrender.com`), used in quotation links sent in WhatsApp templates. Without it the address the request came in on is used. |
+| `PUBLIC_API_URL` | Optional. This API's public address (for example `https://leadflow-api-z5do.onrender.com`), used in quotation links sent in WhatsApp templates, for an uploaded logo in emails and as the address Brevo reports email deliveries to. Without it the address the request came in on is used (on Render, the service's own). |
+| `BREVO_API_URL` | Optional, for tests. Another address for Brevo's API; `https://api.brevo.com/v3` by default. |
 
 If the screens are served from somewhere other than the default, set `VITE_API_URL` (for example `https://api.yourdomain.com/api/v1`) when building the client.
 
@@ -138,6 +139,30 @@ WhatsApp allows free messages and the PDF only within 24 hours after the custome
 
 **Template values.** Each blank ({{1}}, {{2}}…) gets a **Fill from** choice — customer name, customer's company, requirement, lead number, quotation number, product, quantity, unit price, total, quotation date, validity date, our brand (the WhatsApp number's name), business name, my name, my phone, lead owner, today, or a typed value — and its value is filled from the lead; it can still be edited before sending. LeadFlow guesses each blank from the words around it ("Dear {{1}}" → customer name, "Unit Price: ₹{{7}}" → unit price without a second ₹, a blank under "Best Regards," → my name). The Business Admin or a manager can **Save for the team**, so everyone gets the same choices for that template on every lead (`Business.whatsappTemplateFields`). Values go on one line, as WhatsApp requires. Each send adds the customer in the WhatsApp app (tagged *LeadFlow*) and notes it in the lead's history; replies arrive in the WhatsApp app's Inbox.
 
+## Email
+
+A business sends email from LeadFlow through its own Brevo account (brevo.com). The Super Admin switches the **Email** feature per business; it is on by default.
+
+1. In Brevo, under **Senders, domains, IPs**: authenticate the business's domain, then add each address emails will come from. Gmail and Yahoo addresses do not work as senders.
+2. In Brevo, **SMTP & API → API keys & MCP**: generate an API key. It starts with `xkeysib-`; the SMTP key is a different one. A *Restricted* key needs Transactional email **All** and Webhooks **Read/write**. Under **Security → Authorized IPs**, leave blocking for API keys off, or Brevo refuses LeadFlow's server.
+3. In LeadFlow, the Business Admin pastes the key in **Settings → Email** with the From name and address, then sends a test email. More From addresses (up to 10) are added there too. The key is stored encrypted and never shown again.
+4. Whoever may change a lead sees **Email** on it, on its approved quotation, in the quotation studio (**Send by email**) and in Follow-ups; customers have it too. One email goes to up to 10 people (To and Cc), with up to 5 files (4 MB each, 10 MB together) and the approved quotation's PDF. A draft, or a quotation waiting for approval, cannot be attached.
+
+**Templates.** Five are ready (Introduction, Quotation, Follow-up, Demo invitation, Thank you for the order). The Business Admin changes them or adds others in Settings → Email. Blanks such as `{contact}`, `{requirement}`, `{quotation}` and `{total}` fill from the lead; an email with a blank still open cannot be sent.
+
+**Logo.** Settings → Email → Logo puts the business's logo on top of every email, in one of two ways:
+
+- *The web address of the logo on the business's own website* (a PNG or JPEG). Mail apps load it from there, so it works at once and from any LeadFlow server. Keep the file on the website: emails already sent show it too. A dark logo on a clear background is hard to read in a phone's dark mode.
+- *A picture*: a PNG, JPEG, WebP or SVG up to 5 MB, or the logo already on the quotations. LeadFlow puts it on white, cuts off the empty space around it and makes it the right size. Mail apps load it from the live LeadFlow server (`/api/v1/shared/email-logo/…`), which writes its own address into the database when it starts; until then emails go without it. On Render's free plan that server sleeps when nobody uses LeadFlow and needs about 20 seconds to wake, which a mail app may not wait for.
+
+The round picture beside the sender's name is not part of the email: the mail service chooses it.
+
+**Replies** go to the person who sent the email (the address they sign in with) or to the From address, as the Business Admin chooses. They arrive in that mailbox, not in LeadFlow.
+
+**Delivery.** Every email is kept with its lead or customer and shows whether it was delivered, opened or clicked, or why it did not arrive; an address it did not reach also gets a line in the lead's history. On a public https address (Render) LeadFlow asks Brevo by itself to report to `/api/v1/shared/email-events/…`; on your own computer it asks Brevo when someone opens the email in LeadFlow. When Brevo does not answer during sending, the email shows *Not confirmed*, and the same window never sends it twice.
+
+Test it with `npm run test:email` in `server/`: it needs a local MongoDB on port 27029, uses a stand-in for Brevo and sends nothing.
+
 ## API
 
 All routes are under `/api/v1`. Every call except sign-in needs `Authorization: Bearer <token>`; the Super Admin picks a business with the `X-Business-Id` header.
@@ -152,6 +177,7 @@ All routes are under `/api/v1`. Every call except sign-in needs `Authorization: 
 | Leads | `GET·POST /leads`, `GET /leads/export`, `GET·PATCH·DELETE /leads/:id`, `POST /leads/:id/activities` |
 | Deleted leads (Super Admin) | `GET /deleted-leads`, `GET /deleted-leads/count`, `GET /deleted-leads/:id`, `POST /deleted-leads/restore`, `POST /deleted-leads/purge` |
 | WhatsApp | `GET·PATCH·DELETE /whatsapp`, `POST /whatsapp/connect`, `POST /whatsapp/check`, `GET /whatsapp/templates`, `PUT /whatsapp/templates/:templateId/fields`, `GET /whatsapp/team`, `POST /whatsapp/lead/:id/send` (`teamMember` sends to a Business Admin or Operational Manager); no sign-in: `GET /shared/quotations/:token` |
+| Email | `GET·PATCH·DELETE /email`, `POST /email/connect`, `POST /email/check`, `GET /email/senders`, `PUT /email/templates`, `PUT·DELETE /email/logo`, `POST /email/test`, `POST /email/lead/:id/send`, `POST /email/customer/:id/send`, `GET /email/messages/:id` (`?check=1` asks Brevo what happened), `GET /email/customer/:id`; no sign-in: `POST /shared/email-events/:business/:token`, `GET /shared/email-logo/:id.png` |
 | Quotations | `GET /quotations`, `GET /quotations/summary`, `POST·PATCH /quotations/lead/:id`, `POST /quotations/lead/:id/submit·approve·changes·withdraw·revise·preview`, `GET /quotations/lead/:id/pdf`, `POST /quotations/design-preview`, `GET·PUT·DELETE /quotations/assets/:kind` |
 | Dashboards | `GET /dashboard`, `GET /dashboard/reports`, `GET /dashboard/platform` |
 

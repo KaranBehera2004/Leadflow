@@ -30,8 +30,9 @@ export const DEFAULT_SOURCES = ['Website', 'Referral', 'Cold call', 'Walk-in', '
 export const DEFAULT_LOST_REASONS = ['Price too high', 'Went with a competitor', 'No requirement now', 'Not reachable', 'Budget not approved', 'Other'];
 
 // whatsapp: sending from a connected JustConnect WhatsApp account (Settings → WhatsApp), added 7 Dec 2026.
-export const FEATURE_KEYS = ['catalog', 'customers', 'gstLookup', 'pipeline', 'followUps', 'reports', 'export', 'whatsapp'];
-export const DEFAULT_FEATURES = { catalog: false, customers: true, gstLookup: true, pipeline: true, followUps: true, reports: true, export: true, whatsapp: true };
+// email: sending from the business's own Brevo account (Settings → Email), added 26 Dec 2026.
+export const FEATURE_KEYS = ['catalog', 'customers', 'gstLookup', 'pipeline', 'followUps', 'reports', 'export', 'whatsapp', 'email'];
+export const DEFAULT_FEATURES = { catalog: false, customers: true, gstLookup: true, pipeline: true, followUps: true, reports: true, export: true, whatsapp: true, email: true };
 
 // teamDeletesLeads: Admins (any lead) and Agents (their own) may delete leads. A deleted lead goes to
 // the Super Admin, who can restore it, so it is on by default. It replaced adminsDeleteLeads (7 Dec 2026).
@@ -92,5 +93,55 @@ export const PRIORITIES = ['hot', 'warm', 'cold'];
 export const SUBSCRIPTION_STATUSES = ['trial', 'active', 'suspended', 'cancelled'];
 export const ACTIVITY_TYPES = ['note', 'call', 'meeting', 'whatsapp', 'email', 'stage', 'status', 'assignment', 'quote', 'quotation', 'followup', 'system'];
 export const LOGGABLE_ACTIVITY_TYPES = ['note', 'call', 'meeting', 'whatsapp', 'email'];
+
+// ---------- Emails sent from LeadFlow (routes/email.js) ----------
+// Where a customer's reply goes: to the person who sent the email (their sign-in address), or to the
+// address the email came from.
+export const EMAIL_REPLY_TO = ['person', 'from'];
+// What is known of an email to one person, in the order a later report replaces an earlier one.
+export const EMAIL_STATUSES = ['sent', 'deferred', 'soft_bounce', 'delivered', 'opened', 'clicked', 'unsubscribed', 'hard_bounce', 'invalid', 'blocked', 'error', 'spam'];
+export const EMAIL_PROBLEMS = ['soft_bounce', 'hard_bounce', 'invalid', 'blocked', 'error', 'spam'];
+export const EMAIL_LIMITS = { senders: 10, people: 10, templates: 30, files: 5, fileBytes: 4 * 1024 * 1024, totalBytes: 10 * 1024 * 1024 };
+export const EMAIL_FILE_TYPES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt', 'rtf', 'odt', 'ods', 'jpg', 'jpeg', 'png', 'gif', 'zip', 'ics'];
+// Ready emails (Send email → Template) until a business saves its own in Settings → Email. The {…}
+// blanks fill from the lead (client/src/lib/email.js BLANKS); quotation: the approved PDF goes with it.
+const SIGN_OFF = 'Regards,\n{me}\n{my_phone}\n{business}';
+export const DEFAULT_EMAIL_TEMPLATES = [
+  {
+    id: 'introduction',
+    name: 'Introduction',
+    subject: 'Introduction from {business}',
+    body: `Dear {contact},\n\nThank you for your interest in {business}.\n\nI am your point of contact for {requirement}. Please tell me a good time to call you, or reply to this email with your questions.\n\n${SIGN_OFF}`,
+    quotation: false,
+  },
+  {
+    id: 'quotation',
+    name: 'Quotation',
+    subject: 'Quotation {quotation} from {business}',
+    body: `Dear {contact},\n\nThank you for your time. Please find attached our quotation {quotation} for {requirement}.\n\nTotal: {total}\nValid till: {validity}\n\nIf you would like any change, please reply to this email or call me.\n\n${SIGN_OFF}`,
+    quotation: true,
+  },
+  {
+    id: 'follow-up',
+    name: 'Follow-up',
+    subject: 'Following up on {requirement}',
+    body: `Dear {contact},\n\nI am writing to follow up on {requirement}. Have you had time to look at it?\n\nIf you have questions or need any change, please reply to this email or tell me a good time to call.\n\n${SIGN_OFF}`,
+    quotation: false,
+  },
+  {
+    id: 'demo',
+    name: 'Demo invitation',
+    subject: 'Demo of {requirement}',
+    body: `Dear {contact},\n\nWe would like to show you {requirement} in a short demo and answer your questions.\n\nPlease reply with a day and time that suits you.\n\n${SIGN_OFF}`,
+    quotation: false,
+  },
+  {
+    id: 'thank-you',
+    name: 'Thank you for the order',
+    subject: 'Thank you for choosing {business}',
+    body: `Dear {contact},\n\nThank you for your order for {requirement}. We are glad to work with you.\n\nOur team will contact you about the next steps. If you need anything before that, please reply to this email.\n\n${SIGN_OFF}`,
+    quotation: false,
+  },
+];
 
 export const clone = (value) => JSON.parse(JSON.stringify(value));

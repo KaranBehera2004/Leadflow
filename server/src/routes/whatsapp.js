@@ -2,16 +2,17 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { businessUnavailable, protect, requireFeature, workspace } from '../middleware/auth.js';
 import { TEMPLATE_FIELD_KEYS, WHATSAPP_TEAM_ROLES } from '../config/defaults.js';
-import { canEditLead, canSeeLead, isManager, isOwner } from '../lib/access.js';
+import { canEditLead, canSeeCustomer, canSeeLead, isManager, isOwner } from '../lib/access.js';
 import { quotationSettingsOf } from '../lib/business.js';
-import { badRequest, forbidden, isId, notFound, str, wrap } from '../lib/http.js';
+import { badRequest, forbidden, httpError, isId, notFound, str, wrap } from '../lib/http.js';
 import { PEOPLE, populateLead } from '../lib/leadView.js';
 import { assertDiscountApproved } from '../lib/discountApproval.js';
 import { pdfFileName, personName, quotationAssets } from '../lib/quotation.js';
 import { renderQuotationPdf } from '../lib/quotationPdf.js';
 import { encryptSecret } from '../lib/secrets.js';
-import { API_KEY, connectionOf, quotationLinkToken, readQuotationLinkToken, whatsappCall } from '../lib/whatsapp.js';
+import { API_KEY, callKey, callKeyValid, connectionOf, quotationLinkToken, readQuotationLinkToken, whatsappCall } from '../lib/whatsapp.js';
 import Business from '../models/Business.js';
+import Customer from '../models/Customer.js';
 import Lead from '../models/Lead.js';
 import User from '../models/User.js';
 
@@ -287,6 +288,154 @@ router.post('/lead/:id/send', wrap(async (req, res) => {
   }
   await populateLead(lead);
   return res.status(201).json({ lead, canEdit: true, message: sent, to, ...(member ? { teamMember: { name: personName(member), role: ROLE_NAMES[member.role] || member.role } } : {}) });
+}));
+
+// ---------- WhatsApp calls (24 Dec 2026) ----------
+// The phone buttons call the customer on WhatsApp from the person's own browser, through the connected
+// number, as the WhatsApp app's call screen does: no phone is needed. WhatsApp lets a business call only a
+// customer who allowed it: they get a request with an Allow button, which can be sent only within 24 hours
+// of their last message. The WhatsApp app keeps the call in the customer's chat and Call logs and charges
+// it; a lead also gets a call activity. A call on a lead follows Send WhatsApp's rule (an Agent calls on
+// their own leads); a call from Customers needs only that the person can see the customer.
+
+// The lead or customer a call is about.
+async function callRecord(req) {
+  const { kind, id } = req.params;
+  if (kind === 'lead') {
+    const lead = isId(id) ? await Lead.findOne({ _id: id, business: req.business._id }).populate('customer') : null;
+    if (!lead || !canSeeLead(req, lead)) throw notFound('Lead not found.');
+    if (!canEditLead(req, lead)) throw forbidden('You can call customers only on your own leads.');
+    if (!lead.customer) throw badRequest('This lead has no customer to call.');
+    return { lead, customer: lead.customer };
+  }
+  const customer = isId(id) ? await Customer.findOne({ _id: id, business: req.business._id }) : null;
+  if (!customer || !(await canSeeCustomer(req, customer))) throw notFound('Customer not found.');
+  return { lead: null, customer };
+}
+
+// The customer's saved numbers as WhatsApp takes them (+…), the WhatsApp one first; one saved twice is listed once.
+function callNumbers(customer = {}) {
+  const list = [];
+  const add = (value, label) => {
+    const number = customerNumber(value);
+    if (!number) return;
+    const same = list.find((item) => item.number === number);
+    if (same) { if (!same.labels.includes(label)) same.labels.push(label); } else list.push({ number, labels: [label] });
+  };
+  add(customer.whatsapp, 'WhatsApp');
+  add(customer.phone, 'Mobile');
+  add(customer.altPhone, 'Alternate');
+  (customer.phones || []).forEach((item) => add(item.number, item.label || 'Business number'));
+  return list.map((item) => ({ number: item.number, label: item.labels.join(', ') }));
+}
+// The number to call: one saved on the customer (the first when none is named).
+function callTo(customer, given) {
+  const numbers = callNumbers(customer);
+  if (!numbers.length) throw badRequest('This customer has no mobile number to call. Add one first.');
+  const wanted = given ? customerNumber(given) : numbers[0].number;
+  if (!numbers.some((item) => item.number === wanted)) throw badRequest('Call one of the numbers saved on this customer.');
+  return { numbers, to: wanted };
+}
+// Before the WhatsApp app has calls, its API answers "no such endpoint": say what that means here.
+async function calling(work) {
+  try {
+    return await work();
+  } catch (error) {
+    if (error.extra?.code === 'NOT_FOUND') throw httpError(409, 'Calling from LeadFlow needs the latest version of the JustConnect WhatsApp app. Ask your platform administrator to update it.', { code: 'CALLS_NOT_AVAILABLE' });
+    throw error;
+  }
+}
+const callView = (call = {}) => ({
+  id: String(call.id || ''), status: call.status || 'calling', answerSdp: typeof call.answerSdp === 'string' ? call.answerSdp : '',
+  connectedAt: call.connectedAt || null, endedAt: call.endedAt || null, durationSeconds: Number(call.durationSeconds) || 0,
+  error: call.error || '', recording: call.recording || '',
+});
+const signed = (req, callId, to) => ({ callId, business: req.business._id, kind: req.params.kind, recordId: req.params.id, user: req.user._id, to });
+// A call this person started on this record, from its signed key; the number called comes with it.
+function ownCall(req, key, to) {
+  const callId = req.params.callId;
+  const number = customerNumber(to);
+  if (!number || !callKeyValid(signed(req, callId, number), key)) throw notFound('This call was not found.');
+  return { callId, to: number };
+}
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+function callText(call, to) {
+  const seconds = Math.round(Number(call.durationSeconds) || 0);
+  if (seconds > 0 || call.connectedAt) return `WhatsApp call to ${to} · ${clock(Math.max(seconds, 1))}`;
+  if (call.status === 'rejected') return `WhatsApp call to ${to}: declined by the customer`;
+  if (call.status === 'failed') return `WhatsApp call to ${to} could not connect`;
+  return `WhatsApp call to ${to}: not answered`;
+}
+
+// Whether the customer allows calls on that number, and what can be done now.
+router.get('/call/:kind(lead|customer)/:id', wrap(async (req, res) => {
+  const { customer } = await callRecord(req);
+  const { numbers, to } = callTo(customer, req.query.to);
+  const { apiKey, number } = connectionOf(req.business);
+  const path = `/calls/permission?${new URLSearchParams({ to, ...(number?.id ? { from: number.id } : {}) })}`;
+  const state = await calling(async () => {
+    try {
+      return await whatsappCall(apiKey, 'GET', path);
+    } catch (error) {
+      // Someone the WhatsApp app does not know yet: added there, then asked again.
+      if (error.extra?.code !== 'CONTACT_NOT_FOUND') throw error;
+      await ensureContact(apiKey, to, customer);
+      return whatsappCall(apiKey, 'GET', path);
+    }
+  });
+  return res.json({ to, numbers, permission: state.permission || { status: 'no_permission', canRequest: false, canCall: false }, windowOpen: Boolean(state.windowOpen), requestText: state.requestText || '', from: state.from || null });
+}));
+
+// Sends the customer WhatsApp's request to allow calls (Allow button).
+router.post('/call/:kind(lead|customer)/:id/permission', wrap(async (req, res) => {
+  const { lead, customer } = await callRecord(req);
+  const { to } = callTo(customer, req.body?.to);
+  const { apiKey, number } = connectionOf(req.business);
+  const requestId = /^[A-Za-z0-9_-]{8,60}$/.test(String(req.body?.requestId || '')) ? req.body.requestId : crypto.randomUUID().replace(/-/g, '');
+  const result = await calling(() => whatsappCall(apiKey, 'POST', '/calls/permission', { to, ...(number?.id ? { from: number.id } : {}) }, { idempotencyKey: `lf-${requestId}-callask` }));
+  if (lead && !result.duplicate) {
+    lead.activities.push({ type: 'whatsapp', text: `Asked ${to} on WhatsApp to allow calls`, actor: req.user._id, metadata: { kind: 'call-request', to, from: number?.phone || '', messageId: result.message?.id || null } });
+    await lead.save();
+  }
+  return res.status(201).json({ sent: true, duplicate: Boolean(result.duplicate) });
+}));
+
+// Starts the call with the browser's audio offer; the answer comes with the call's progress.
+router.post('/call/:kind(lead|customer)/:id/start', wrap(async (req, res) => {
+  const { customer } = await callRecord(req);
+  const { to } = callTo(customer, req.body?.to);
+  const sdp = typeof req.body?.sdp === 'string' ? req.body.sdp : '';
+  if (!sdp.startsWith('v=0') || sdp.length > 20000) throw badRequest('The browser did not prepare the call audio. Allow the microphone and try again.');
+  const { apiKey, number } = connectionOf(req.business);
+  const { call } = await calling(() => whatsappCall(apiKey, 'POST', '/calls', { to, sdp, by: personName(req.user), ...(number?.id ? { from: number.id } : {}) }));
+  const view = callView(call);
+  if (!/^[a-f0-9]{24}$/.test(view.id)) throw httpError(502, 'WhatsApp did not confirm the call. Try again.', { code: 'WHATSAPP_UNAVAILABLE' });
+  return res.status(201).json({ call: view, key: callKey(signed(req, view.id, to)), to });
+}));
+
+router.get('/call/:kind(lead|customer)/:id/:callId([a-f0-9]{24})', wrap(async (req, res) => {
+  const { callId } = ownCall(req, req.query.key, req.query.to);
+  const { apiKey } = connectionOf(req.business);
+  const { call } = await calling(() => whatsappCall(apiKey, 'GET', `/calls/${callId}`));
+  return res.json({ call: callView(call) });
+}));
+
+// Hangs up (or closes a call that already ended) and notes it on the lead, once.
+router.post('/call/:kind(lead|customer)/:id/:callId([a-f0-9]{24})/end', wrap(async (req, res) => {
+  const { callId, to } = ownCall(req, req.body?.key, req.body?.to);
+  const { apiKey } = connectionOf(req.business);
+  const talkedSeconds = Math.max(0, Math.min(14400, Math.round(Number(req.body?.talkedSeconds) || 0)));
+  const { call } = await calling(() => whatsappCall(apiKey, 'POST', `/calls/${callId}/end`, { talkedSeconds }));
+  const view = callView(call);
+  if (req.params.kind !== 'lead') return res.json({ call: view });
+  const lead = await Lead.findOne({ _id: req.params.id, business: req.business._id });
+  if (!lead) return res.json({ call: view });
+  if (!lead.activities.some((item) => item.type === 'call' && item.metadata?.callId === callId)) {
+    lead.activities.push({ type: 'call', text: callText(view, to), actor: req.user._id, metadata: { callId, via: 'whatsapp', status: view.status, seconds: view.durationSeconds, to } });
+    await lead.save();
+  }
+  await populateLead(lead);
+  return res.json({ call: view, lead, canEdit: canEditLead(req, lead) });
 }));
 
 export default router;

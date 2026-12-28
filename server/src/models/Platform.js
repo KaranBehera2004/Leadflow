@@ -18,6 +18,7 @@ const platformSchema = new mongoose.Schema({
   key: { type: String, default: 'platform', unique: true },
   appName: { type: String, trim: true, maxlength: 40, default: 'LeadFlow' },
   accent: { type: String, enum: ACCENTS, default: 'ember' },
+  publicAddress: { type: String, default: '' }, // the live server's, which it writes itself (lib/publicAddress.js)
   defaults: {
     stages: { type: [stageSchema], default: () => clone(DEFAULT_STAGES) },
     sources: { type: [String], default: () => [...DEFAULT_SOURCES] },

@@ -36,7 +36,8 @@ const queryString = (query) => {
   return pairs.length ? `?${new URLSearchParams(pairs)}` : '';
 };
 
-async function request(path, { method = 'GET', body, query, business, raw, file } = {}) {
+// keepalive: the request still goes when the page is closing (a call hangs up as the tab closes).
+async function request(path, { method = 'GET', body, query, business, raw, file, keepalive } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (file) headers['Content-Type'] = file.type;
@@ -44,10 +45,15 @@ async function request(path, { method = 'GET', body, query, business, raw, file 
   const workspace = business || businessId;
   if (workspace) headers['X-Business-Id'] = workspace;
   let response;
-  try {
-    response = await fetch(`${BASE}${path}${queryString(query)}`, { method, headers, body: file || (body === undefined ? undefined : JSON.stringify(body)) });
-  } catch {
-    throw new ApiError('Cannot reach the server. Check that the API is running, then try again.', 0);
+  // A dropped connection is tried again for reads (twice, after 1 s and 3 s); a change is never sent twice.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      response = await fetch(`${BASE}${path}${queryString(query)}`, { method, headers, body: file || (body === undefined ? undefined : JSON.stringify(body)), ...(keepalive ? { keepalive: true } : {}) });
+      break;
+    } catch {
+      if (method !== 'GET' || attempt >= 2) throw new ApiError('Could not connect to the server. Check your internet connection and try again.', 0);
+      await new Promise((resolve) => { setTimeout(resolve, attempt ? 3000 : 1000); });
+    }
   }
   if (raw && response.ok) return response;
   const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
@@ -195,6 +201,32 @@ export const api = {
     send: (leadId, body) => post(`/whatsapp/lead/${leadId}/send`, body),
     saveFields: (templateId, body) => put(`/whatsapp/templates/${encodeURIComponent(templateId)}/fields`, body),
     team: () => get('/whatsapp/team'),
+    // WhatsApp calls from a lead or a customer (kind: 'lead' | 'customer'), components/WhatsAppCall.jsx.
+    call: {
+      setup: (kind, id, to) => get(`/whatsapp/call/${kind}/${id}`, to ? { to } : undefined),
+      ask: (kind, id, body) => post(`/whatsapp/call/${kind}/${id}/permission`, body),
+      start: (kind, id, body) => post(`/whatsapp/call/${kind}/${id}/start`, body),
+      follow: (kind, id, callId, key, to) => get(`/whatsapp/call/${kind}/${id}/${callId}`, { key, to }),
+      end: (kind, id, callId, body, options) => post(`/whatsapp/call/${kind}/${id}/${callId}/end`, body, options),
+    },
+  },
+  email: {
+    get: () => get('/email'),
+    connect: (body) => post('/email/connect', body),
+    check: () => post('/email/check'),
+    update: (body) => patch('/email', body),
+    disconnect: () => del('/email'),
+    senders: () => get('/email/senders'),
+    saveTemplates: (templates) => put('/email/templates', { templates }),
+    // A PNG, or { link, width, height } (lib/logo.js).
+    saveLogo: (logo) => (logo instanceof Blob ? request('/email/logo', { method: 'PUT', file: logo }) : put('/email/logo', logo)),
+    removeLogo: () => del('/email/logo'),
+    logoUrl: (logo) => logo.link || `${BASE}/shared/email-logo/${logo.id}.png`,
+    test: (body) => post('/email/test', body),
+    // kind: 'lead' | 'customer'.
+    send: (kind, id, body) => post(`/email/${kind}/${id}/send`, body),
+    message: (id, check) => get(`/email/messages/${id}`, check ? { check: 1 } : undefined),
+    forCustomer: (id) => get(`/email/customer/${id}`),
   },
   deletedLeads: {
     list: (query) => get('/deleted-leads', query),

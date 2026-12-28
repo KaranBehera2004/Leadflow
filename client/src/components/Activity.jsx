@@ -3,6 +3,7 @@ import {
   ArrowRightLeft, CalendarClock, CircleDot, FileCheck2, FileText, Mail, MessageCircle, PhoneCall, Send, StickyNote, Trophy, UserRoundCheck, UsersRound,
 } from 'lucide-react';
 import { dateShort, dateTime, inr, personName, quickDate, relative, timeOf, toInputDateTime, fromInput } from '../lib/format';
+import EmailView, { EmailStatusBadge } from './EmailView';
 import { Button, cx } from './ui';
 
 export const LOG_TYPES = [
@@ -110,6 +111,21 @@ export function ActivityComposer({ onSubmit, busy = false, initialType = 'call',
   );
 }
 
+// The line of an email sent from LeadFlow: what happened to it, and the email itself. about: the email
+// that a line on a failed address belongs to.
+function EmailLine({ emailId, about, status }) {
+  const [open, setOpen] = useState(false);
+  // What Brevo said when it was opened, until the lead brings a newer status itself.
+  const [latest, setLatest] = useState({});
+  return (
+    <span className="tl-email">
+      {emailId && <EmailStatusBadge status={latest.over === status ? latest.status : status} />}
+      <button type="button" className="link-btn" onClick={() => setOpen(true)}>View email</button>
+      {open && <EmailView id={emailId || about} onClose={() => setOpen(false)} onStatus={(email) => setLatest({ over: status, status: email.status })} />}
+    </span>
+  );
+}
+
 export function Timeline({ activities = [], limit }) {
   const sorted = [...activities].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const shown = limit ? sorted.slice(0, limit) : sorted;
@@ -120,8 +136,9 @@ export function Timeline({ activities = [], limit }) {
         const Icon = ACTIVITY_ICONS[activity.type] || CircleDot;
         const logged = LOG_TYPES.some((item) => item.key === activity.type);
         const at = activity.metadata?.at;
+        const { emailId, about } = activity.metadata || {};
         return (
-          <li key={activity._id} className={cx('tl-item', `tl-${activity.type}`, logged && 'tl-logged')}>
+          <li key={activity._id} className={cx('tl-item', `tl-${activity.type}`, logged && 'tl-logged', activity.metadata?.problem && 'tl-problem')}>
             <span className="tl-icon"><Icon size={14} /></span>
             <div className="tl-body">
               <p className="tl-text">
@@ -130,6 +147,7 @@ export function Timeline({ activities = [], limit }) {
                 {activity.type === 'stage' && activity.metadata?.note && <span className="tl-extra"> — “{activity.metadata.note}”</span>}
                 {activity.type === 'followup' && at && <span className="tl-extra"> for {dateTime(at)}{activity.metadata?.note ? ` — ${activity.metadata.note}` : ''}</span>}
                 {activity.type === 'quote' && activity.metadata?.total !== undefined && !activity.text.includes('₹') && <span className="tl-extra"> · {inr(activity.metadata.total)}</span>}
+                {(emailId || about) && <EmailLine emailId={emailId} about={about} status={activity.metadata.status} />}
               </p>
               <span className="tl-meta" title={dateTime(activity.createdAt)}>{personName(activity.actor) || 'System'} · {relative(activity.createdAt)}</span>
             </div>

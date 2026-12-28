@@ -3,6 +3,7 @@ import {
   QUOTATION_TEMPLATES, RULE_KEYS,
 } from '../config/defaults.js';
 import Lead from '../models/Lead.js';
+import { emailView } from './email.js';
 import { badRequest, cleanList, num, slugKey, str } from './http.js';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -142,6 +143,7 @@ export function workspaceView(business) {
     sources: plain.sources || [],
     lostReasons: plain.lostReasons || [],
     whatsapp: whatsappView(plain),
+    email: emailView(plain),
     createdAt: plain.createdAt,
   };
 }

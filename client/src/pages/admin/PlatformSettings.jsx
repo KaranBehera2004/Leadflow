@@ -186,7 +186,7 @@ function GstLookup({ platform, onSaved }) {
 
         {form.provider === 'custom' && (
           <div className="form-grid two">
-            <Input label="Service URL" className="span-2" value={form.url} onChange={(event) => set({ url: event.target.value })} placeholder="https://api.example.com/gstin/{gstin}" hint="{gstin} is replaced by the number. The reply must be in the GST portal's format." />
+            <Input label="Service URL" className="span-2" value={form.url} onChange={(event) => set({ url: event.target.value })} placeholder="https://api.example.com/gstin/{gstin}" hint="{gstin} is replaced by the number. The reply can be in the GST portal's format, or carry only the mobile and email." />
             <Select label="Method" value={form.method} options={['GET', 'POST']} onChange={(event) => set({ method: event.target.value })} />
             <Input label="Cache replies for" type="number" suffix="days" value={form.cacheDays} onChange={(event) => set({ cacheDays: event.target.value })} />
             <Input label="Key header name" value={form.headerName} onChange={(event) => set({ headerName: event.target.value })} placeholder="e.g. x-api-key or Authorization" />
@@ -210,7 +210,7 @@ function GstLookup({ platform, onSaved }) {
         </div>
         {test && (
           <div className={cx('test-result', test.ok ? 'ok' : 'bad')}>
-            <p className="test-head">{test.ok ? <CheckCircle2 size={18} /> : <XCircle size={18} />}{test.ok ? `${test.data?.legalName || test.data?.tradeName} · ${test.data?.status || ''}` : test.message}</p>
+            <p className="test-head">{test.ok ? <CheckCircle2 size={18} /> : <XCircle size={18} />}{test.ok ? (test.data?.contactOnly ? `Contact details: ${[...(test.data.phones || []), test.data.email].filter(Boolean).join(' · ')}` : `${test.data?.legalName || test.data?.tradeName} · ${test.data?.status || ''}`) : test.message}</p>
             {test.ok && test.data?.fullAddress && <p className="muted">{test.data.fullAddress}</p>}
             {test.raw && <details><summary>Provider reply</summary><pre>{test.raw}</pre></details>}
           </div>

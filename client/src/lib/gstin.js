@@ -142,18 +142,18 @@ export function normalizeTaxpayer(reply) {
   };
   const addr = record.pradr?.addr || record.principal_place_split_address || record.principalPlaceOfBusiness?.address || {};
   const part = (...keys) => keys.map((key) => textOf(addr[key])).find(Boolean) || '';
-  const fullAddress = pick('pradr.adr', 'principal_place_address', 'address');
+  const fullAddress = pick('pradr.adr', 'principal_place_address', 'principal_address.address', 'address');
   const line1 = [part('flno', 'flat_number'), part('bno', 'building_number'), part('bnm', 'building_name')].filter(Boolean).join(', ');
   const street = part('st', 'street');
   const locality = part('loc', 'location', 'locality');
   const district = part('dst', 'district');
   const city = part('city') || locality || district;
-  const nature = record.nba || record.nature_of_business_activities || [];
+  const nature = record.nba || record.nature_of_business_activities || record.nature_of_business || [];
   return {
     legalName: pick('lgnm', 'legal_name_of_business', 'legalName', 'legal_name'),
     tradeName: pick('tradeNam', 'trade_name_of_business', 'tradeName', 'trade_name'),
     status: pick('sts', 'gst_in_status', 'gstin_status', 'status'),
-    registeredOn: isoDate(pick('rgdt', 'date_of_registration', 'registrationDate')),
+    registeredOn: isoDate(pick('rgdt', 'date_of_registration', 'registration_date', 'registrationDate')),
     constitution: pick('ctb', 'constitution_of_business', 'constitution'),
     taxpayerType: pick('dty', 'taxpayer_type', 'taxpayerType'),
     natureOfBusiness: (Array.isArray(nature) ? nature : [nature]).map(textOf).filter(Boolean),

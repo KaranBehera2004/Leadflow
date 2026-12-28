@@ -62,6 +62,17 @@ export function connectionOf(business) {
   return { apiKey, number };
 }
 
+// ---------- WhatsApp calls ----------
+// A call started from LeadFlow is followed and ended with a key signed for the person, the record and
+// the number called, so nobody else can follow or end it, and the number in the lead's note is the one called.
+const callSecret = () => crypto.createHash('sha256').update(`whatsapp-call:${process.env.SECRETS_KEY || process.env.JWT_SECRET || ''}`).digest();
+const callPayload = ({ callId, business, kind, recordId, user, to }) => ['call', callId, business, kind, recordId, user, to].map(String).join(':');
+export const callKey = (call) => crypto.createHmac('sha256', callSecret()).update(callPayload(call)).digest('base64url').slice(0, 32);
+export function callKeyValid(call, given) {
+  const value = String(given || '');
+  return /^[A-Za-z0-9_-]{32}$/.test(value) && crypto.timingSafeEqual(Buffer.from(value), Buffer.from(callKey(call)));
+}
+
 // ---------- Approved quotation PDFs by link ----------
 // A template's document heading must be a public https link, which WhatsApp fetches when it sends.
 // The link names one approved revision and stops working after LINK_DAYS (or once the lead is deleted).

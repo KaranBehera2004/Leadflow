@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ChevronRight, Plus, RotateCcw, Tag, X } from 'lucide-react';
 import { inr } from '../lib/format';
 import {
-  computeQuote, discountText, hasDiscount, lineAmount, lineDiscount, lineGross, lineValue, priceNegotiated, rateMoney, rateNegotiated, round2,
+  computeQuote, discountText, hasDiscount, lineAmount, lineDiscount, lineGross, lineValue, priceNegotiated, rateMoney, rateNegotiated, round2, volumeWords,
 } from '../lib/quote';
 import { useApp } from '../lib/context';
 import { Badge, Button, IconButton, Notice, cx } from './ui';
@@ -147,6 +147,59 @@ function RatesEditor({ rates, onChange, disabled }) {
   );
 }
 
+// A plan sold per message (SMS, RCS, Bulk WhatsApp…): its price is the rate for one message.
+const perUnitLine = (item) => item.kind === 'plan' && !item.rates?.length && item.listPrice !== null && item.listPrice !== undefined
+  && (Number(item.qty) > 1 || Number(item.listPrice) < 1);
+
+// The same "Customer rates" panel as WhatsApp (WABA) plans, for a per-message plan: enter this
+// customer's final rate per message; the saving is worked out, and the line total follows it.
+function UnitRateEditor({ item, figures, onChange, disabled }) {
+  const unit = item.unit || item.qtyLabel?.replace(/s$/, '') || 'unit';
+  const rate = { label: `Price per ${unit}`, type: 'price', value: item.price, listValue: item.listPrice, unit };
+  const changed = rateNegotiated(rate);
+  const [open, setOpen] = useState(changed);
+  const invalid = String(item.price ?? '').trim() !== '' && (!Number.isFinite(Number(item.price)) || Number(item.price) < 0);
+  const standardTotal = round2(Number(item.listPrice) * figures.qty);
+  const saving = round2(standardTotal - lineGross(figures));
+  return (
+    <div className={cx('ql-rates', open && 'open')}>
+      <button type="button" className="ql-rates-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <ChevronRight size={15} className="ql-rates-caret" aria-hidden="true" />
+        <strong>Customer rates</strong>
+        <span>Price per {unit} for this customer</span>
+        {changed && <Badge tone="warning">1 changed</Badge>}
+      </button>
+      {open && (
+        <div className="ql-customer-rates">
+          <p className="ql-rates-help">{disabled ? 'The rate quoted for this customer.' : 'Enter the final rate for this customer. The discount is calculated automatically.'}</p>
+          <div className="ql-rate-columns" aria-hidden="true"><span>Rate</span><span>Standard</span><span>Customer rate (final)</span><span>Discount / change</span></div>
+          <div className={cx('ql-customer-rate', changed && 'changed', invalid && 'invalid')}>
+            <strong className="ql-customer-rate-name">{rate.label}</strong>
+            <div className="ql-customer-rate-standard"><span className="ql-rate-mobile-label">Standard</span><span>{rateMoney(item.listPrice)} / {unit}</span></div>
+            <label className="ql-customer-rate-input"><span className="ql-rate-mobile-label">Customer rate (final)</span>
+              <span className={cx('ql-rate-box', disabled && 'locked')}>
+                <i>₹</i>
+                <input type="number" min="0" step="any" inputMode="decimal" value={item.price ?? ''} disabled={disabled} placeholder={String(item.listPrice)}
+                  aria-label={`${rate.label} customer rate`} aria-invalid={invalid || undefined}
+                  onChange={(event) => onChange(event.target.value)}
+                  onBlur={() => { if (String(item.price ?? '').trim() === '') onChange(item.listPrice); }} />
+                <i>/ {unit}</i>
+              </span>
+            </label>
+            <div className="ql-customer-rate-change"><RateChange rate={rate} />
+              {changed && !disabled && <button type="button" className="ql-rate-reset" onClick={() => onChange(item.listPrice)} aria-label="Reset to standard rate"><RotateCcw size={12} />Reset</button>}
+            </div>
+          </div>
+          <p className="ql-rates-footnote">
+            This rate sets the line total: {figures.qty.toLocaleString('en-IN')}{item.qtyLabel ? ` ${item.qtyLabel}` : ''} × {rateMoney(figures.price)} = {inr(lineGross(figures))}
+            {saving > 0 ? `, ${inr(saving)} less than at the standard rate (${inr(standardTotal)}).` : saving < 0 ? `, ${inr(-saving)} more than at the standard rate.` : '.'}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // "₹5,000 · 10% off" under a discounted line's amount.
 function WasPrice({ item }) {
   return <small className="ql-was"><s>{inr(lineGross(item))}</s> · {discountText(item.discountKind, item.discount)} off</small>;
@@ -224,9 +277,10 @@ export function QuoteEditor({
                 <label className="ql-field ql-qty">
                   <span>Qty{item.qtyLabel ? ` (${item.qtyLabel})` : ''}</span>
                   <input type="number" min="0" step="any" inputMode="decimal" value={item.qty} onChange={(event) => update(index, { qty: event.target.value })} />
+                  {volumeWords(item.qty) && <small className="ql-qty-words">{volumeWords(item.qty)}</small>}
                 </label>
                 <label className={cx('ql-field', priceLocked && 'locked')}>
-                  <span>{item.kind === 'plan' ? 'Plan price (₹)' : 'Rate (₹)'}{changedRate ? <em> card {inr(item.listPrice)}</em> : ''}</span>
+                  <span>{item.kind === 'plan' ? (Number(item.qty) > 1 && item.unit ? `Price per ${item.unit} (₹)` : 'Plan price (₹)') : 'Rate (₹)'}{changedRate && !perUnitLine(item) ? <em> card {inr(item.listPrice)}</em> : ''}</span>
                   <input type="number" min="0" step="any" inputMode="decimal" value={item.price} disabled={priceLocked}
                     placeholder={item.listPrice === null ? 'On request' : ''} onChange={(event) => update(index, { price: event.target.value })}
                     title={priceLocked ? 'Your Business Admin has locked catalog prices' : undefined} />
@@ -253,11 +307,13 @@ export function QuoteEditor({
                 <div className="ql-amount">
                   <span>Amount</span>
                   <strong>{onRequest(item) ? <em className="muted">On request</em> : inr(lineAmount(figures))}</strong>
+                  {!onRequest(item) && figures.qty > 1 && <small className="ql-amount-calc">{figures.qty.toLocaleString('en-IN')} × {rateMoney(figures.price)}</small>}
                   {!onRequest(item) && off > 0 && <WasPrice item={figures} />}
                   {item.gst && lineGst(figures, gstRate) > 0 && <small>+ {inr(lineGst(figures, gstRate))} GST</small>}
                 </div>
               </div>
               {item.rates?.length > 0 && <RatesEditor rates={item.rates} disabled={!canEditPrices} onChange={(rates) => update(index, { rates })} />}
+              {perUnitLine(item) && <UnitRateEditor item={item} figures={figures} disabled={priceLocked} onChange={(price) => update(index, { price })} />}
             </div>
           );
         })}

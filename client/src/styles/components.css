@@ -418,6 +418,12 @@ input[type='datetime-local'].input {
   gap: 10px;
 }
 
+/* In a grid the switch would otherwise be pushed to the right edge. */
+.modal-body > .toggle-row.compact,
+.form-grid > .toggle-row.compact {
+  justify-self: start;
+}
+
 .toggle-row:disabled {
   opacity: 0.6;
 }
@@ -2437,6 +2443,8 @@ tr.inactive td {
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ql-field span em {
@@ -3439,4 +3447,174 @@ tr.inactive td {
     grid-column: 1 / -1;
     justify-content: flex-end;
   }
+}
+
+/* Per-message plans (SMS, RCS, Bulk WhatsApp…): price of one × how many = total. */
+.product-volume {
+  margin-top: -2px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.product-volume strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.volume-calc {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 4px;
+  padding: 12px;
+  border: 1px solid var(--product-line, var(--line));
+  border-radius: var(--radius-sm);
+  background: var(--product-soft, var(--surface-2, var(--surface)));
+}
+
+.volume-calc > label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.vc-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.vc-input input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 72px 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.vc-input input:focus {
+  border-color: var(--product, var(--accent));
+  box-shadow: 0 0 0 3px var(--product-soft, var(--accent-soft));
+}
+
+.vc-input span {
+  position: absolute;
+  right: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.vc-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vc-chip {
+  padding: 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vc-chip:hover {
+  border-color: var(--product, var(--accent));
+}
+
+.vc-chip.on {
+  border-color: var(--product, var(--accent));
+  background: var(--product, var(--accent));
+  color: #fff;
+}
+
+.vc-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--product-line, var(--line));
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-total span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.vc-total strong {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.vc-foot {
+  margin-top: -4px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.pe-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2, var(--surface));
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pe-total span {
+  color: var(--muted);
+}
+
+.pe-total strong {
+  color: var(--ink);
+}
+
+.pe-total-tip {
+  margin: 4px 0 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ql-qty-words {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ql-amount small.ql-amount-calc {
+  color: var(--muted);
+}
+
+.vc-input input::-webkit-outer-spin-button,
+.vc-input input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.vc-input input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
 }

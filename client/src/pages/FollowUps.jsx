@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
-import { AlarmClock, CalendarCheck2, CalendarClock, CalendarOff, CalendarRange, CheckCheck, MessageCircle, Phone } from 'lucide-react';
+import { AlarmClock, CalendarCheck2, CalendarClock, CalendarOff, CalendarRange, CheckCheck, Mail, MessageCircle, Phone } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useToast } from '../lib/context';
 import { count, customerName, followUpState, followUpText, inr, leadNo, personName, relative } from '../lib/format';
+import { emailReady } from '../lib/email';
 import { navigate } from '../lib/router';
 import { ActivityComposer } from '../components/Activity';
+import EmailSend from '../components/EmailSend';
+import WhatsAppCall from '../components/WhatsAppCall';
+import WhatsAppSend, { showNumber, whatsappReady } from '../components/WhatsAppSend';
 import { Avatar, Button, EmptyState, Modal, Notice, PageHeader, PriorityBadge, Segmented, Spinner, StagePill, cx } from '../components/ui';
 import LeadDetail from './LeadDetail';
 
@@ -45,12 +49,18 @@ function DoneModal({ lead, onClose, onSaved }) {
 }
 
 export default function FollowUps() {
-  const { permissions, route, dataVersion, bumpData, stageOf } = useApp();
+  const { business, permissions, route, dataVersion, bumpData, stageOf } = useApp();
   const [bucket, setBucket] = useState('overdue');
   const [scope, setScope] = useState(permissions.isManager ? '' : 'me');
   const [lists, setLists] = useState(null);
   const [error, setError] = useState('');
   const [doing, setDoing] = useState(null);
+  // The phone button calls on WhatsApp from this browser when WhatsApp is connected (components/WhatsAppCall.jsx).
+  const [calling, setCalling] = useState(null);
+  const [messaging, setMessaging] = useState(null);
+  const canCall = whatsappReady(business, permissions);
+  const canEmail = emailReady(business, permissions);
+  const [emailing, setEmailing] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -118,8 +128,11 @@ export default function FollowUps() {
                       {permissions.isManager && lead.assignedTo && <Avatar name={personName(lead.assignedTo)} size="xs" />}
                     </div>
                     <div className="fi-actions">
-                      {phone && <a className="icon-btn" href={`tel:${phone}`} title={`Call ${phone}`} aria-label={`Call ${phone}`}><Phone size={16} /></a>}
+                      {phone && (canCall
+                        ? <button type="button" className="icon-btn" onClick={() => setCalling(lead)} title={`WhatsApp call ${showNumber(lead.customer.whatsapp || phone)}`} aria-label={`Call ${customerName(lead.customer)} on WhatsApp`}><Phone size={16} /></button>
+                        : <a className="icon-btn" href={`tel:${phone}`} title={`Call ${phone}`} aria-label={`Call ${phone}`}><Phone size={16} /></a>)}
                       {phone && <a className="icon-btn icon-btn-wa" href={waLink(lead.customer.whatsapp || phone)} target="_blank" rel="noreferrer" title="WhatsApp" aria-label="Open WhatsApp"><MessageCircle size={16} /></a>}
+                      {canEmail && lead.customer?.email && <button type="button" className="icon-btn" onClick={() => setEmailing(lead)} title={`Email ${lead.customer.email}`} aria-label={`Email ${customerName(lead.customer)}`}><Mail size={16} /></button>}
                       <Button size="sm" variant="secondary" icon={CheckCheck} onClick={() => setDoing(lead)}>Log &amp; plan next</Button>
                     </div>
                   </li>
@@ -133,6 +146,14 @@ export default function FollowUps() {
         </>
       )}
       {doing && <DoneModal lead={doing} onClose={() => setDoing(null)} onSaved={bumpData} />}
+      {calling && (
+        <WhatsAppCall kind="lead" id={calling._id} customer={calling.customer} to={calling.customer?.whatsapp || calling.customer?.phone}
+          onClose={() => setCalling(null)} onEnded={bumpData}
+          onWhatsApp={() => { setMessaging(calling); setCalling(null); }}
+          onLog={() => { setDoing(calling); setCalling(null); }} />
+      )}
+      {messaging && <WhatsAppSend lead={messaging} onClose={() => setMessaging(null)} onSent={bumpData} />}
+      {emailing && <EmailSend lead={emailing} onClose={() => setEmailing(null)} onSent={bumpData} />}
       {route.page === 'followups' && route.id && <LeadDetail id={route.id} onClose={() => navigate('/followups')} onChanged={bumpData} />}
     </div>
   );

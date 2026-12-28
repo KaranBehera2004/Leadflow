@@ -2,10 +2,14 @@ import {
   DEFAULT_CATALOG_SETTINGS, DEFAULT_FEATURES, DEFAULT_LOST_REASONS, DEFAULT_RULES, DEFAULT_SOURCES, DEFAULT_STAGES,
   LEGACY_STAGE_KEYS, LEGACY_STAGE_MAP, clone,
 } from './config/defaults.js';
+import { JUSTCONNECT_PRODUCTS, OLD_MESSAGE_PLANS } from './data/justconnectCatalog.js';
+import { cleanProduct } from './lib/catalog.js';
 import Business from './models/Business.js';
 import Customer from './models/Customer.js';
+import EmailMessage from './models/EmailMessage.js';
 import Lead from './models/Lead.js';
 import Platform from './models/Platform.js';
+import Product from './models/Product.js';
 import User from './models/User.js';
 
 // Brings data written by the first version of the app (before 6 Dec 2026) up to date. Safe to run
@@ -80,7 +84,20 @@ export async function migrate() {
   }
   if (oldLeads.length) notes.push(`${oldLeads.length} older lead(s) now have customer records`);
 
-  // Build the indexes this version relies on (unique lead numbers, one customer per GSTIN).
-  await Promise.all([Lead.createIndexes(), Customer.createIndexes()]);
+  // SMS, RCS and Bulk WhatsApp are sold per message since 24 Dec 2026 (₹ per message × how many).
+  // Only cards still exactly as first loaded are changed; a card a business edited is left alone.
+  for (const [key, old] of Object.entries(OLD_MESSAGE_PLANS)) {
+    const fresh = JUSTCONNECT_PRODUCTS.find((product) => product.key === key);
+    const cards = await Product.find({ key, plans: { $size: 1 }, 'plans.0.name': old.name, 'plans.0.price': old.price });
+    for (const card of cards) {
+      card.plans = cleanProduct(fresh).plans;
+      await card.save();
+    }
+    if (cards.length) notes.push(`${cards.length} ${fresh.name} catalog card(s) now priced per message`);
+  }
+
+  // Build the indexes this version relies on (unique lead numbers, one customer per GSTIN, an email
+  // window that sends once).
+  await Promise.all([Lead.createIndexes(), Customer.createIndexes(), EmailMessage.createIndexes()]);
   return notes;
 }
