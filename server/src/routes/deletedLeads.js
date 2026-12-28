@@ -5,6 +5,7 @@ import { badRequest, escapeRegex, isId, notFound, str, wrap } from '../lib/http.
 import { PEOPLE, populateLead } from '../lib/leadView.js';
 import Business from '../models/Business.js';
 import Customer from '../models/Customer.js';
+import EmailMessage from '../models/EmailMessage.js';
 import Lead from '../models/Lead.js';
 
 // Deleted leads (#/admin/deleted-leads): leads that someone deleted inside a business. Only the Super
@@ -118,10 +119,12 @@ router.post('/restore', wrap(async (req, res) => {
   res.json({ restored: restored.length, skipped });
 }));
 
-// Removes deleted leads for good: the lead, its quote, its quotation and its activity.
+// Removes deleted leads for good: the lead, its quote, its quotation, its activity and its emails.
 router.post('/purge', wrap(async (req, res) => {
   const ids = idsFrom(req.body);
-  const result = await Lead.deleteMany({ _id: { $in: ids }, deletedAt: DELETED });
+  const leads = await Lead.find({ _id: { $in: ids }, deletedAt: DELETED }).select('_id').lean();
+  const result = await Lead.deleteMany({ _id: { $in: leads.map((lead) => lead._id) }, deletedAt: DELETED });
+  await EmailMessage.deleteMany({ lead: { $in: leads.map((lead) => lead._id) } });
   res.json({ deleted: result.deletedCount || 0 });
 }));
 

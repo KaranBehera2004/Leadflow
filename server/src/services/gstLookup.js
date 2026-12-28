@@ -1,4 +1,4 @@
-import { normalizeTaxpayer } from '../lib/gstin.js';
+import { findContacts, normalizeTaxpayer } from '../lib/gstin.js';
 import { httpError } from '../lib/http.js';
 import { decryptSecret } from '../lib/secrets.js';
 import GstRecord from '../models/GstRecord.js';
@@ -6,6 +6,8 @@ import GstRecord from '../models/GstRecord.js';
 // Business names and addresses for a GSTIN come from a GST data provider, chosen by the Super Admin in
 // Platform → GST lookup: GSTINCheck (API key only), Cashfree (needs the server's IP on its allow-list),
 // or any provider with a URL that answers in the GST network's format (lgnm, tradeNam, pradr…).
+// A contact-only service (API Sathi's gstin-to-contact: { mobile, email, verified }) is fine too:
+// then only the mobile numbers and email come back, and the name and address are typed by hand.
 const GSTINCHECK_URL = 'https://sheet.gstincheck.co.in/check';
 
 export function providerReady(gst = {}) {
@@ -46,6 +48,12 @@ function requestFor(gstin, gst) {
   return { url: fill(gst.url, true), init };
 }
 
+// The shape normalizeTaxpayer gives, with only the contacts filled in.
+const CONTACT_ONLY = Object.freeze({
+  contactOnly: true, legalName: '', tradeName: '', status: '', registeredOn: '', constitution: '', taxpayerType: '',
+  natureOfBusiness: [], fullAddress: '', address: { line1: '', line2: '', city: '', district: '', state: '', pincode: '' },
+});
+
 export async function fetchTaxpayer(gstin, gst) {
   if (!providerReady(gst)) throw httpError(503, 'GST lookup is not set up yet. The Super Admin can add a provider in Platform → GST lookup.');
   const { url, init } = requestFor(gstin, gst);
@@ -63,12 +71,14 @@ export async function fetchTaxpayer(gstin, gst) {
     throw httpError(502, `The GST service refused the request (${String(reason).slice(0, 160)}).`, { raw: reply });
   }
   const data = reply ? normalizeTaxpayer(reply) : null;
-  if (!data || !(data.legalName || data.tradeName)) {
-    // Some providers answer 200 with their own reason ("Invalid API key", "credits finished"): pass it on.
-    const said = typeof reply?.message === 'string' ? reply.message.trim().slice(0, 140) : '';
-    throw httpError(404, said ? `No GST details came back: ${said}` : 'No GST record was found for this number.', { raw: reply });
-  }
-  return { data, raw: reply };
+  if (data && (data.legalName || data.tradeName)) return { data, raw: reply };
+  const contacts = reply && typeof reply === 'object' ? findContacts(reply) : { phones: [], email: '' };
+  if (contacts.phones.length || contacts.email) return { data: { ...CONTACT_ONLY, ...contacts }, raw: reply };
+  // Some providers answer 200 with their own reason ("Invalid API key", "credits finished"): pass it on.
+  const said = typeof reply?.message === 'string' ? reply.message.trim().slice(0, 140) : '';
+  if (said) throw httpError(404, `No GST details came back: ${said}`, { raw: reply });
+  if (reply?.verified === false) throw httpError(404, 'No mobile number or email is on GST records for this number.', { raw: reply });
+  throw httpError(404, 'No GST record was found for this number.', { raw: reply });
 }
 
 // Cached answer when fresh enough, otherwise ask the provider and remember the answer.

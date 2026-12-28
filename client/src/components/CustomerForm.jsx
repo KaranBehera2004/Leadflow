@@ -47,8 +47,9 @@ export function customerProblems(form) {
 
 // "Business name, GST details, address and mobile number were" — what the GST reply filled in.
 function filledText(data) {
-  const parts = ['Business name', 'GST details', 'address', data.phones?.length && `mobile number${data.phones.length > 1 ? 's' : ''}`, data.email && 'email'].filter(Boolean);
-  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)} were`;
+  const parts = [!data.contactOnly && 'Business name', !data.contactOnly && 'GST details', !data.contactOnly && 'address', data.phones?.length && `mobile number${data.phones.length > 1 ? 's' : ''}`, data.email && 'email'].filter(Boolean);
+  if (parts.length === 1) return `${parts[0][0].toUpperCase()}${parts[0].slice(1)} was`;
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)} were`.replace(/^./, (first) => first.toUpperCase());
 }
 
 function GstinBlock({ value, onChange, onUseExisting }) {
@@ -126,9 +127,9 @@ function GstinBlock({ value, onChange, onUseExisting }) {
       <div className="gst-found good">
         <BadgeCheck size={18} />
         <div>
-          <strong>{result.data.legalName || result.data.tradeName}</strong>
+          <strong>{result.data.legalName || result.data.tradeName || 'Contact details found'}</strong>
           <span>{[result.data.status && `GST ${result.data.status.toLowerCase()}`, result.data.registeredOn && `registered ${dateLong(result.data.registeredOn)}`, result.state].filter(Boolean).join(' · ')}</span>
-          <small>{filledText(result.data)} filled in from GST records{result.cached ? ' (saved copy)' : ''}. Check them below.</small>
+          <small>{filledText(result.data)} filled in from GST records{result.cached ? ' (saved copy)' : ''}. {result.data.contactOnly ? 'Type the business name and address below.' : 'Check them below.'}</small>
         </div>
       </div>
     );

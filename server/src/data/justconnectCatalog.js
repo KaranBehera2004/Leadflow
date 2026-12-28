@@ -22,6 +22,20 @@ const wabaPlan = (name, unit, rental, wallet, marketing, utility, incoming, outg
   ...extra,
 });
 
+// Bulk messaging is sold per message: the price is for one message and the quote's quantity is how
+// many the customer buys (1 lakh by default), so the total is worked out: ₹0.12 × 1,00,000 = ₹12,000.
+const perMessage = (name, rate, unit, qtyLabel, extra = {}) => ({
+  name, caption: 'Bulk pricing', price: rate, unit, qty: 100000, qtyLabel, lines: [], ...extra,
+});
+
+// What these three cards were before 24 Dec 2026, so migrate.js can tell an untouched card (which
+// it moves to per-message pricing) from one a business has edited (which it leaves alone).
+export const OLD_MESSAGE_PLANS = {
+  sms: { name: '1 lakh SMS', price: 16000 },
+  rcs: { name: '1 lakh RCS', price: 45000 },
+  'bulk-whatsapp': { name: 'Custom plan', price: null },
+};
+
 const onRequest = (name) => ({ name, caption: 'Pricing', price: null, unit: '', lines: [] });
 
 export const JUSTCONNECT_SETTINGS = { label: 'JustConnect', otherLabel: 'Others' };
@@ -63,7 +77,7 @@ export const JUSTCONNECT_PRODUCTS = [
     icon: 'message-square-text',
     color: '#0891b2',
     plans: [
-      { name: '1 lakh SMS', caption: 'Volume', price: 16000, unit: '1 lakh SMS', gst: true, qtyLabel: 'packs', lines: [text('Volume', '1,00,000 SMS')] },
+      perMessage('Per SMS', 0.16, 'SMS', 'SMS', { gst: true }),
     ],
   },
   {
@@ -73,7 +87,7 @@ export const JUSTCONNECT_PRODUCTS = [
     icon: 'messages-square',
     color: '#7c3aed',
     plans: [
-      { name: '1 lakh RCS', caption: 'Volume', price: 45000, unit: '1 lakh messages', qtyLabel: 'packs', lines: [text('Volume', '1,00,000 messages')] },
+      perMessage('Per RCS message', 0.45, 'message', 'messages'),
     ],
   },
   {
@@ -108,6 +122,13 @@ export const JUSTCONNECT_PRODUCTS = [
   },
   { key: 'crm', name: 'CRM', tagline: 'Lead, customer and follow-up management for sales teams', icon: 'contact', color: '#0f766e', plans: [onRequest('Custom plan')] },
   { key: 'billing-app', name: 'Billing app', tagline: 'GST billing, invoices and payment tracking', icon: 'receipt', color: '#4f46e5', plans: [onRequest('Custom plan')] },
-  { key: 'bulk-whatsapp', name: 'Bulk WhatsApp', tagline: 'Bulk WhatsApp messaging campaigns', icon: 'send', color: '#15803d', plans: [onRequest('Custom plan')] },
+  {
+    key: 'bulk-whatsapp',
+    name: 'Bulk WhatsApp',
+    tagline: 'Bulk WhatsApp messaging campaigns',
+    icon: 'send',
+    color: '#15803d',
+    plans: [perMessage('Per WhatsApp message', 0.12, 'message', 'messages', { gst: true })],
+  },
   { key: 'others', name: 'Others', tagline: 'Any other JustConnect service, priced as agreed', icon: 'layers', color: '#475569', plans: [onRequest('Custom requirement')] },
 ];

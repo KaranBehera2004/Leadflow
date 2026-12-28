@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test:hierarchy": "node --test test/hierarchy.test.js",
+    "test:email": "node --test test/email.test.js",
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "db:check": "node scripts/db-check.js",

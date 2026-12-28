@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
-import { discountText, lineAmount, lineDiscount, round2, rupees } from './quote.js';
+import { discountText, lineAmount, lineDiscount, rateMoney, round2, rupees } from './quote.js';
 import { addressLines, longDate, rupeesInWords } from './words.js';
 
 // Draws a quotation as a PDF (pdfkit, Inter font so ₹ prints) from a content object
@@ -428,7 +428,7 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
         note: item.note,
         hsn: design.hsnCode || '—',
         qty: `${Number(item.qty).toLocaleString('en-IN')}${qtyLabel}`,
-        rate: onRequest ? 'On request' : rupees(item.price),
+        rate: onRequest ? 'On request' : rateMoney(item.price),
         disc: lineDiscount(item) > 0 ? discountText(item.discountKind, item.discount) : '—',
         tax: item.gst ? `${gstRate}%` : '—',
         amount: onRequest ? '—' : rupees(lineAmount(item)),

@@ -5,7 +5,8 @@ import {
 import { api } from '../lib/api';
 import { useApp, useConfirm, useToast } from '../lib/context';
 import { PRODUCT_COLORS, PRODUCT_ICONS } from '../lib/meta';
-import { rupees } from '../lib/quote';
+import { inr } from '../lib/format';
+import { isPerUnitPlan, round2, rupees, unitPriceText, volumeWords } from '../lib/quote';
 import { navigate } from '../lib/router';
 import { PlanSheet, ProductCard } from '../components/Catalog';
 import { ColorPicker } from '../components/editors';
@@ -76,13 +77,15 @@ function ChipsInput({ values, onChange, placeholder }) {
 
 function PlanEditor({ plan, index, total, open, onToggle, onChange, onMove, onDuplicate, onRemove }) {
   const set = (patch) => onChange({ ...plan, ...patch });
+  const perUnit = plan.price !== '' && isPerUnitPlan(plan);
+  const qtyWords = volumeWords(plan.qty);
   return (
     <div className={cx('plan-editor', open && 'open')}>
       <div className="pe-head">
         <button type="button" className="pe-toggle" onClick={onToggle} aria-expanded={open}>
           <ChevronDown size={16} className="pe-caret" />
           <strong>{plan.name || `Plan ${index + 1}`}</strong>
-          <span className="muted">{plan.price === '' ? 'Price on request' : `${rupees(plan.price)}${plan.unit ? ` / ${plan.unit}` : ''}`}</span>
+          <span className="muted">{plan.price === '' ? 'Price on request' : `${perUnit ? unitPriceText({ price: plan.price }) : rupees(plan.price)}${plan.unit ? ` / ${plan.unit}` : ''}`}</span>
           {plan.badge && <em className="pe-badge">{plan.badge}</em>}
         </button>
         <div className="row-actions">
@@ -98,18 +101,28 @@ function PlanEditor({ plan, index, total, open, onToggle, onChange, onMove, onDu
             <Input label="Plan name" required value={plan.name} onChange={(event) => set({ name: event.target.value })} placeholder="e.g. Quarterly" />
             <Input label="Caption" value={plan.caption} onChange={(event) => set({ caption: event.target.value })} placeholder="e.g. Rental" hint="Small text above the name." />
             <Input label="Badge" value={plan.badge} onChange={(event) => set({ badge: event.target.value })} placeholder="e.g. Best value" />
-            <Input label="Price" type="number" min="0" step="any" prefix="₹" value={plan.price} onChange={(event) => set({ price: event.target.value })} hint="Empty = price on request." />
-            <Input label="Per" value={plan.unit} onChange={(event) => set({ unit: event.target.value })} placeholder="month, year, 1 lakh SMS" />
+            <Input label="Price" type="number" min="0" step="any" prefix="₹" value={plan.price} onChange={(event) => set({ price: event.target.value })} hint="Empty = price on request. Per message: the price of one, e.g. 0.12." />
+            <Input label="Per" value={plan.unit} onChange={(event) => set({ unit: event.target.value })} placeholder="month, year, message, SMS" />
             <Field label="GST">
               <Toggle compact checked={plan.gst} onChange={(gst) => set({ gst })} label={plan.gst ? 'Shown as “+ GST”' : 'No GST label'} />
             </Field>
             <Input label="One-time cost" type="number" min="0" step="any" prefix="₹" value={plan.setupFee} onChange={(event) => set({ setupFee: event.target.value })} placeholder="0" />
             <Input label="One-time cost name" value={plan.setupLabel} onChange={(event) => set({ setupLabel: event.target.value })} placeholder="One-time cost (OTC)" />
             <div className="form-grid two tight">
-              <Input label="Default qty" type="number" min="0" value={plan.qty} onChange={(event) => set({ qty: event.target.value })} />
-              <Input label="Qty name" value={plan.qtyLabel} onChange={(event) => set({ qtyLabel: event.target.value })} placeholder="users" />
+              <Input label="Default qty" type="number" min="0" value={plan.qty} onChange={(event) => set({ qty: event.target.value })} hint={qtyWords || undefined} />
+              <Input label="Qty name" value={plan.qtyLabel} onChange={(event) => set({ qtyLabel: event.target.value })} placeholder="users, messages" />
             </div>
           </div>
+          {perUnit ? (
+            <div className="pe-total" role="status">
+              <span>Priced per {plan.unit || 'unit'}: the quote multiplies the price by how many the customer buys.</span>
+              <strong>{Number(plan.qty).toLocaleString('en-IN')}{qtyWords ? ` (${qtyWords})` : ''} {plan.qtyLabel} × {unitPriceText({ price: plan.price })} = {inr(round2(Number(plan.price) * Number(plan.qty)))}</strong>
+            </div>
+          ) : (
+            plan.price !== '' && Number(plan.price) > 0 && Number(plan.price) < 10 && Number(plan.qty) <= 1 && (
+              <p className="pe-total-tip">Selling per message? Set <b>Default qty</b> to how many (e.g. 100000 for 1 lakh) and the total is worked out.</p>
+            )
+          )}
           <Field label="What's included" hint="Wallet, per-message rates, free minutes… Price lines show as ₹0.90 / message.">
             <LinesEditor lines={plan.lines} onChange={(lines) => set({ lines })} />
           </Field>

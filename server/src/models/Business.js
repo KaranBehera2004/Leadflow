@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import {
   DEFAULT_CATALOG_SETTINGS, DEFAULT_FEATURES, DEFAULT_LOST_REASONS, DEFAULT_QUOTATION_SETTINGS, DEFAULT_RULES, DEFAULT_SOURCES, DEFAULT_STAGES,
-  FEATURE_KEYS, LOGO_SIZES, QUOTATION_APPROVAL, QUOTATION_COLUMNS, QUOTATION_DENSITIES, QUOTATION_PAPERS, QUOTATION_TEMPLATES, RULE_KEYS,
+  EMAIL_REPLY_TO, FEATURE_KEYS, LOGO_SIZES, QUOTATION_APPROVAL, QUOTATION_COLUMNS, QUOTATION_DENSITIES, QUOTATION_PAPERS, QUOTATION_TEMPLATES, RULE_KEYS,
   SUBSCRIPTION_STATUSES, TEMPLATE_FIELD_KEYS, clone,
 } from '../config/defaults.js';
 
@@ -42,6 +42,37 @@ const whatsappSchema = new mongoose.Schema({
   numberId: { type: String, default: '' },
   connectedAt: { type: Date, default: null },
   connectedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+}, { _id: false });
+
+// The business's Brevo account, which sends its emails (Settings → Email): the API key, kept encrypted,
+// and the addresses emails may come from. webhook: where Brevo reports deliveries to, once this server
+// has a public address (routes/email.js); only a hash of the secret in that address is kept.
+const emailSenderSchema = new mongoose.Schema({
+  email: { type: String, required: true, trim: true, lowercase: true, maxlength: 160 },
+  name: { type: String, trim: true, maxlength: 70, default: '' },
+}, { _id: false });
+
+const emailSchema = new mongoose.Schema({
+  apiKey: { type: String, default: '' },
+  keyHint: { type: String, default: '' },
+  account: { type: String, trim: true, maxlength: 120, default: '' },
+  senders: { type: [emailSenderSchema], default: [] },
+  defaultSender: { type: String, trim: true, lowercase: true, default: '' },
+  webhook: {
+    id: { type: Number, default: null },
+    tokenHash: { type: String, default: '' },
+    triedAt: { type: Date, default: null },
+  },
+  connectedAt: { type: Date, default: null },
+  connectedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+}, { _id: false });
+
+const emailTemplateSchema = new mongoose.Schema({
+  id: { type: String, required: true, trim: true, maxlength: 40 },
+  name: { type: String, required: true, trim: true, maxlength: 60 },
+  subject: { type: String, trim: true, maxlength: 200, default: '' },
+  body: { type: String, trim: true, maxlength: 10000, default: '' },
+  quotation: { type: Boolean, default: false },
 }, { _id: false });
 
 export const addressSchema = new mongoose.Schema({
@@ -138,6 +169,16 @@ const businessSchema = new mongoose.Schema({
   whatsapp: { type: whatsappSchema, default: null },
   // Kept apart from the connection, so changing the key or reconnecting keeps them.
   whatsappTemplateFields: { type: [templateFieldsSchema], default: [] },
+  email: { type: emailSchema, default: null },
+  // Kept apart from the connection too. footer: the small line under every email; null writes it from the
+  // business profile. logo: the picture on top (models/EmailLogo.js). emailTemplates: unset until the
+  // business changes the ready ones (config/defaults.js).
+  emailOptions: {
+    replyTo: { type: String, enum: EMAIL_REPLY_TO, default: 'person' },
+    footer: { type: String, trim: true, maxlength: 500, default: null },
+    logo: { type: mongoose.Schema.Types.ObjectId, ref: 'EmailLogo', default: null },
+  },
+  emailTemplates: { type: [emailTemplateSchema], default: undefined },
 }, { timestamps: true });
 
 businessSchema.set('toJSON', { virtuals: true, versionKey: false });

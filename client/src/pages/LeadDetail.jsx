@@ -8,13 +8,16 @@ import { useApp, useToast } from '../lib/context';
 import {
   customerName, dateLong, dateTime, districtOf, followUpState, followUpText, fromInput, inr, leadNo, personName, relative, toInputDate,
 } from '../lib/format';
+import { emailReady } from '../lib/email';
 import { PRIORITIES } from '../lib/meta';
 import { QUOTATION_STATUS, quotationNumber } from '../lib/quotation';
 import { navigate } from '../lib/router';
 import { ActivityComposer, FollowUpPicker, Timeline } from '../components/Activity';
 import { CatalogBrowser } from '../components/Catalog';
 import { QuoteEditor, customLine, discountDraft, discountPayload, itemsPayload, quoteFor } from '../components/QuoteEditor';
+import EmailSend from '../components/EmailSend';
 import WhatsAppSend, { whatsappReady } from '../components/WhatsAppSend';
+import WhatsAppCall from '../components/WhatsAppCall';
 import { DiscountApproval, discountBlocked } from '../components/DiscountApproval';
 import {
   Badge, Button, Card, Drawer, EmptyState, IconButton, Input, Menu, Modal, Notice, PriorityBadge, Spinner, StatusBadge, Tabs, TextArea, cx,
@@ -40,7 +43,7 @@ const pastDemo = (stages, lead) => {
 };
 
 /** The lead's quotation: its number, where it is, and the way into it. */
-function QuotationCard({ lead, canEdit, compact = false, onWhatsApp }) {
+function QuotationCard({ lead, canEdit, compact = false, onWhatsApp, onEmail }) {
   const { business, permissions } = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -81,6 +84,7 @@ function QuotationCard({ lead, canEdit, compact = false, onWhatsApp }) {
       <div className="qcard-actions">
         {quotation.status === 'approved' && <Button variant="secondary" icon={Download} loading={busy} onClick={download}>PDF</Button>}
         {quotation.status === 'approved' && onWhatsApp && <Button variant="secondary" icon={MessageCircle} onClick={onWhatsApp}>WhatsApp</Button>}
+        {quotation.status === 'approved' && onEmail && <Button variant="secondary" icon={Mail} onClick={onEmail}>Email</Button>}
         <Button variant={quotation.status === 'approved' ? 'ghost' : 'primary'} iconRight={ArrowRight} onClick={() => openQuotation(lead._id)}>
           {quotation.status === 'pending' && permissions.canApproveQuotations ? 'Review' : 'Open'}
         </Button>
@@ -334,8 +338,13 @@ function FollowUpCard({ lead, canEdit, onSave }) {
   );
 }
 
-function CustomerCard({ customer, linkable }) {
+// onCall: the numbers call on WhatsApp from this browser (components/WhatsAppCall.jsx); without it, the phone's dialer.
+// onEmail: the address opens Send email; without it, the person's own mail app.
+function CustomerCard({ customer, linkable, onCall, onEmail }) {
   if (!customer) return null;
+  const dial = (number) => (onCall
+    ? <button type="button" className="contact-call" onClick={() => onCall(number)} title={`WhatsApp call ${number}`}>{number}</button>
+    : <a href={`tel:${number}`}>{number}</a>);
   const address = customer.address || {};
   const place = [address.line1, address.line2, address.city, districtOf(address), address.state, address.pincode].filter(Boolean).join(', ');
   return (
@@ -352,15 +361,15 @@ function CustomerCard({ customer, linkable }) {
       <ul className="contact-lines">
         {customer.phone && (
           <li>
-            <Phone size={15} /><a href={`tel:${customer.phone}`}>{customer.phone}</a>
+            <Phone size={15} />{dial(customer.phone)}
             <a className="wa-link" href={waLink(customer.whatsapp || customer.phone)} target="_blank" rel="noreferrer" title="Open WhatsApp"><MessageCircle size={14} />WhatsApp</a>
           </li>
         )}
-        {customer.altPhone && <li><Phone size={15} /><a href={`tel:${customer.altPhone}`}>{customer.altPhone}</a><span className="muted small">alternate</span></li>}
+        {customer.altPhone && <li><Phone size={15} />{dial(customer.altPhone)}<span className="muted small">alternate</span></li>}
         {(customer.phones || []).map((item) => (
-          <li key={item.number}><Phone size={15} /><a href={`tel:${item.number}`}>{item.number}</a><span className="muted small">{item.label || 'business'}</span></li>
+          <li key={item.number}><Phone size={15} />{dial(item.number)}<span className="muted small">{item.label || 'business'}</span></li>
         ))}
-        {customer.email && <li><Mail size={15} /><a href={`mailto:${customer.email}`}>{customer.email}</a></li>}
+        {customer.email && <li><Mail size={15} />{onEmail ? <button type="button" className="contact-call contact-email" onClick={onEmail} title={`Email ${customer.email}`}>{customer.email}</button> : <a href={`mailto:${customer.email}`}>{customer.email}</a>}</li>}
         {place && <li><MapPin size={15} /><span>{place}</span></li>}
         {customer.gstin && <li><FileText size={15} /><span className="mono">{customer.gstin}</span>{customer.gstStatus && <Badge tone={/active/i.test(customer.gstStatus) ? 'success' : 'warning'}>{customer.gstStatus}</Badge>}</li>}
       </ul>
@@ -368,7 +377,7 @@ function CustomerCard({ customer, linkable }) {
   );
 }
 
-function QuotePanel({ lead, canEdit, onSave, onWhatsApp }) {
+function QuotePanel({ lead, canEdit, onSave, onWhatsApp, onEmail }) {
   const { business, permissions } = useApp();
   const [draft, setDraft] = useState(null);
   const [discount, setDiscount] = useState(null);
@@ -434,7 +443,7 @@ function QuotePanel({ lead, canEdit, onSave, onWhatsApp }) {
   if (!lead.items.length) {
     return (
       <div className="quote-panel">
-        <QuotationCard lead={lead} canEdit={canEdit} onWhatsApp={onWhatsApp} />
+        <QuotationCard lead={lead} canEdit={canEdit} onWhatsApp={onWhatsApp} onEmail={onEmail} />
         <EmptyState icon={FileText} title="No quote lines yet"
           text={lead.type === 'catalog' ? 'Pick plans from the catalog to build the quote.' : 'Add catalog plans or your own lines to send a quotation.'}
           action={canEdit && <Button icon={Plus} onClick={start}>Add quote lines</Button>} />
@@ -443,7 +452,7 @@ function QuotePanel({ lead, canEdit, onSave, onWhatsApp }) {
   }
   return (
     <div className="quote-panel">
-      <QuotationCard lead={lead} canEdit={canEdit} onWhatsApp={onWhatsApp} />
+      <QuotationCard lead={lead} canEdit={canEdit} onWhatsApp={onWhatsApp} onEmail={onEmail} />
       <QuoteEditor readOnly items={lead.items} gstRate={gstRate} discount={lead.discount} />
       <div className="quote-actions">
         <span className="muted">The quotation PDF uses these lines.</span>
@@ -462,6 +471,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
   const [tab, setTab] = useState('overview');
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState('');
+  const [calling, setCalling] = useState(''); // the number being called on WhatsApp
   const [members, setMembers] = useState([]);
   const [moving, setMoving] = useState(null); // the stage the lead is about to move to
   const stages = business.pipelineStages;
@@ -529,7 +539,10 @@ export default function LeadDetail({ id, onClose, onChanged }) {
   // WhatsApp through the connected number (Settings → WhatsApp), for whoever may change the lead.
   const canWhatsApp = Boolean(lead && canEdit && whatsappReady(business, permissions));
   const sendQuotation = canWhatsApp ? () => setDialog('whatsapp-quotation') : undefined;
-  const whatsappSent = (result) => { setLead(result.lead); setCanEdit(result.canEdit); onChanged?.(); };
+  const messageSent = (result) => { if (result.lead) { setLead(result.lead); setCanEdit(result.canEdit); } onChanged?.(); };
+  // Email through the business's Brevo account (Settings → Email), for the same people.
+  const canEmail = Boolean(lead && canEdit && emailReady(business, permissions));
+  const emailQuotation = canEmail ? () => setDialog('email-quotation') : undefined;
   const header = lead && (
     <div className="ld-head">
       <div className="ld-head-top">
@@ -544,6 +557,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
             </Button>
           )}
           {canWhatsApp && <Button variant="secondary" size="sm" icon={MessageCircle} onClick={() => setDialog('whatsapp')}>WhatsApp</Button>}
+          {canEmail && <Button variant="secondary" size="sm" icon={Mail} onClick={() => setDialog('email')}>Email</Button>}
           <Menu label="Lead actions" items={[
             canEdit && { label: 'Edit details', icon: Pencil, onClick: () => setDialog('edit') },
             lead.quotation && !discountBlocked(lead) && { label: 'Open quotation', icon: FileText, onClick: () => openQuotation(lead._id) },
@@ -559,7 +573,9 @@ export default function LeadDetail({ id, onClose, onChanged }) {
       <p className="ld-sub">
         <Building2 size={14} />{customerName(lead.customer)}
         {lead.customer?.contactName && lead.customer.companyName && <span>· {lead.customer.contactName}</span>}
-        {lead.customer?.phone && <a href={`tel:${lead.customer.phone}`}>· {lead.customer.phone}</a>}
+        {lead.customer?.phone && (canWhatsApp
+          ? <button type="button" className="contact-call" onClick={() => setCalling(lead.customer.phone)} title={`WhatsApp call ${lead.customer.phone}`}>· {lead.customer.phone}</button>
+          : <a href={`tel:${lead.customer.phone}`}>· {lead.customer.phone}</a>)}
       </p>
     </div>
   );
@@ -617,7 +633,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
                   </div>
                 )}
               </Card>
-              {(lead.quotation || (lead.status === 'open' && pastDemo(stages, lead))) && <QuotationCard lead={lead} canEdit={canEdit} compact onWhatsApp={sendQuotation} />}
+              {(lead.quotation || (lead.status === 'open' && pastDemo(stages, lead))) && <QuotationCard lead={lead} canEdit={canEdit} compact onWhatsApp={sendQuotation} onEmail={emailQuotation} />}
               <FollowUpCard key={`${lead.nextFollowUpAt}-${lead.status}`} lead={lead} canEdit={canEdit} onSave={save} />
               <Card title="Recent activity" actions={<button type="button" className="link-btn" onClick={() => setTab('activity')}>{canEdit ? 'Log activity' : 'All activity'}</button>}>
                 <Timeline activities={lead.activities} limit={4} />
@@ -665,12 +681,12 @@ export default function LeadDetail({ id, onClose, onChanged }) {
                   <div><dt>Last update</dt><dd title={dateTime(lead.updatedAt)}>{relative(lead.updatedAt)}</dd></div>
                 </dl>
               </Card>
-              <CustomerCard customer={lead.customer} linkable={business.features.customers || permissions.role === 'super_admin'} />
+              <CustomerCard customer={lead.customer} linkable={business.features.customers || permissions.role === 'super_admin'} onCall={canWhatsApp ? setCalling : undefined} onEmail={canEmail ? () => setDialog('email') : undefined} />
             </aside>
           </div>
         )}
 
-        {tab === 'quote' && <QuotePanel lead={lead} canEdit={canEdit} onSave={save} onWhatsApp={sendQuotation} />}
+        {tab === 'quote' && <QuotePanel lead={lead} canEdit={canEdit} onSave={save} onWhatsApp={sendQuotation} onEmail={emailQuotation} />}
 
         {tab === 'activity' && (
           <div className="ld-activity">
@@ -697,8 +713,15 @@ export default function LeadDetail({ id, onClose, onChanged }) {
       )}
       {moving && lead && <StageMoveModal stages={stages} lead={lead} target={moving} onClose={() => setMoving(null)} onMove={confirmMove} />}
       {dialog === 'edit' && lead && <EditLeadModal lead={lead} onClose={() => setDialog('')} onSave={save} />}
-      {dialog === 'whatsapp' && lead && <WhatsAppSend lead={lead} onClose={() => setDialog('')} onSent={whatsappSent} />}
-      {dialog === 'whatsapp-quotation' && lead && <WhatsAppSend lead={lead} purpose="quotation" onClose={() => setDialog('')} onSent={whatsappSent} />}
+      {dialog === 'whatsapp' && lead && <WhatsAppSend lead={lead} onClose={() => setDialog('')} onSent={messageSent} />}
+      {dialog === 'whatsapp-quotation' && lead && <WhatsAppSend lead={lead} purpose="quotation" onClose={() => setDialog('')} onSent={messageSent} />}
+      {dialog === 'email' && lead && <EmailSend lead={lead} onClose={() => setDialog('')} onSent={messageSent} />}
+      {dialog === 'email-quotation' && lead && <EmailSend lead={lead} purpose="quotation" onClose={() => setDialog('')} onSent={messageSent} />}
+      {calling && lead && (
+        <WhatsAppCall kind="lead" id={lead._id} customer={lead.customer} to={calling} onClose={() => setCalling('')}
+          onEnded={(result) => { if (result?.lead) { setLead(result.lead); setCanEdit(result.canEdit); } onChanged?.(); }}
+          onWhatsApp={() => { setCalling(''); setDialog('whatsapp'); }} />
+      )}
       {dialog === 'delete' && lead && <DeleteLeadModal lead={lead} onClose={() => setDialog('')} onDeleted={() => { onChanged?.(); onClose(); }} />}
     </Drawer>
   );

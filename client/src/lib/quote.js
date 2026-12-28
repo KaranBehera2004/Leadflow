@@ -32,6 +32,27 @@ export function planPriceText(plan = {}) {
   return `${rupees(plan.price)}${plan.unit ? ` / ${plan.unit}` : ''}`;
 }
 
+/**
+ * A plan priced per message (or call): the price is for one, and qty is how many the customer buys,
+ * e.g. ₹0.12 / message × 1,00,000 messages = ₹12,000.
+ */
+export const isPerUnitPlan = (plan = {}) => hasNumber(plan.price) && Number(plan.qty) > 1;
+
+/** 1,00,000 → "1 lakh", 25,00,000 → "25 lakh", 1,50,00,000 → "1.5 crore"; '' below a lakh. */
+export function volumeWords(value) {
+  const amount = Number(value) || 0;
+  const say = (size, word) => `${Number((amount / size).toFixed(2)).toLocaleString('en-IN')} ${word}`;
+  if (amount >= 1e7) return say(1e7, 'crore');
+  if (amount >= 1e5) return say(1e5, 'lakh');
+  return '';
+}
+
+/** "₹0.12 / message": a plan's price, with every paise a per-message rate has. */
+export function unitPriceText(plan = {}) {
+  if (!hasNumber(plan.price)) return 'Price on request';
+  return `${rateMoney(plan.price)}${plan.unit ? ` / ${plan.unit}` : ''}`;
+}
+
 // Negotiated prices: a quote line keeps the catalog card's price (listPrice) and each included rate's
 // card value (listValue) beside what was agreed with this customer; the quotation shows what was agreed.
 export const priceNegotiated = (item = {}) => hasNumber(item.listPrice) && hasNumber(item.price) && Number(item.price) !== Number(item.listPrice);

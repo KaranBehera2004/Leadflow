@@ -2587,6 +2587,10 @@
   max-width: 920px;
 }
 
+.settings-body > * + * {
+  margin-top: 16px;
+}
+
 .save-bar {
   display: flex;
   align-items: center;
@@ -3252,6 +3256,10 @@
   gap: 8px;
 }
 
+.wa-stats > div {
+  align-content: start;
+}
+
 .wa-stats strong {
   overflow: hidden;
   font-size: 15px;
@@ -3821,4 +3829,691 @@
   margin: 0;
   color: var(--text);
   font-size: 13.5px;
+}
+
+/* WhatsApp call window (components/WhatsAppCall.jsx) */
+.wcall .modal-body {
+  display: grid;
+  gap: 16px;
+}
+
+.wcall-stage {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 6px 0 2px;
+  text-align: center;
+}
+
+.wcall-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  margin-bottom: 10px;
+}
+
+.wcall-face .avatar {
+  position: relative;
+  z-index: 1;
+  width: 72px;
+  height: 72px;
+  font-size: 24px;
+}
+
+.wcall-face::before,
+.wcall-face::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 2px solid var(--wa);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.wcall-stage.is-starting .wcall-face::before,
+.wcall-stage.is-calling .wcall-face::before,
+.wcall-stage.is-ringing .wcall-face::before {
+  animation: wcall-ring 1.8s ease-out infinite;
+}
+
+.wcall-stage.is-calling .wcall-face::after,
+.wcall-stage.is-ringing .wcall-face::after {
+  animation: wcall-ring 1.8s 0.9s ease-out infinite;
+}
+
+.wcall-stage.is-connected .wcall-face::before {
+  inset: 2px;
+  opacity: 1;
+  border-color: var(--good-line);
+}
+
+.wcall-stage h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.wcall-number {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wcall-status {
+  margin: 8px 0 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.wcall-stage.is-connected .wcall-status {
+  color: var(--good);
+  font-size: 22px;
+  letter-spacing: 0.02em;
+}
+
+.wcall-stage.is-error .wcall-status {
+  color: var(--bad);
+}
+
+.wcall-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--bad);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wcall-rec i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bad);
+  animation: wcall-blink 1.2s ease-in-out infinite;
+}
+
+.wcall-ask {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.wcall-ask b {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.wcall-ask p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.wcall-ask .wcall-ok,
+.wcall-ask .wcall-warn {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+.wcall-ask .wcall-ok {
+  background: var(--good-soft);
+  color: var(--good-ink);
+}
+
+.wcall-ask .wcall-ok svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--good);
+}
+
+.wcall-ask .wcall-warn {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+.wcall-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.wcall-summary {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--good-line);
+  border-radius: var(--radius);
+  background: var(--good-soft);
+  color: var(--good-ink);
+}
+
+.wcall-summary > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--good);
+}
+
+.wcall-summary div {
+  display: grid;
+  gap: 2px;
+}
+
+.wcall-summary b {
+  font-size: 14px;
+}
+
+.wcall-summary small {
+  font-size: 12.5px;
+  opacity: 0.85;
+}
+
+.wcall-fallback {
+  margin: -6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.wcall-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.wcall-controls:empty {
+  display: none;
+}
+
+.wcall audio {
+  display: none;
+}
+
+@keyframes wcall-ring {
+  0% { transform: scale(0.96); opacity: 0.75; }
+  100% { transform: scale(1.38); opacity: 0; }
+}
+
+@keyframes wcall-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wcall-face::before,
+  .wcall-face::after,
+  .wcall-rec i {
+    animation: none !important;
+  }
+}
+
+/* A saved number that calls on WhatsApp from the browser (lead and customer details). */
+.contact-call {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.contact-call:hover,
+.contact-call:focus-visible {
+  color: var(--wa);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ld-sub .contact-call {
+  color: var(--muted);
+}
+
+/* ---------- Email (Settings → Email, the send window, and a sent email) ---------- */
+.em-people {
+  display: grid;
+  gap: 10px;
+}
+
+.em-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.em-row .wa-from p {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.em-send .textarea {
+  min-height: 210px;
+  line-height: 1.55;
+}
+
+.em-files {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.em-files .wa-attachment {
+  width: 100%;
+}
+
+.em-files .wa-attachment strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.em-files .toggle-row {
+  width: auto;
+  flex: none;
+}
+
+.em-file {
+  padding: 8px 8px 8px 14px;
+}
+
+.em-file > svg {
+  color: var(--muted);
+}
+
+.em-off > svg,
+.em-off strong {
+  opacity: 0.55;
+}
+
+.em-foot {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.em-foot strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.em-foot span {
+  overflow-wrap: anywhere;
+}
+
+/* The sent mark in amber, when Brevo did not confirm the email. */
+.wa-sent-check.em-unsure {
+  background: var(--warn);
+  color: var(--surface);
+  box-shadow: 0 0 0 8px var(--warn-soft);
+}
+
+.em-problem {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.em-recipients,
+.em-senders,
+.em-list {
+  display: grid;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  list-style: none;
+}
+
+.em-recipients li,
+.em-senders li,
+.em-list button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.em-recipients li + li,
+.em-senders li + li,
+.em-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.em-recipients svg,
+.em-senders li > svg,
+.em-list svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.em-recipients li > div,
+.em-senders li > div,
+.em-list button > span:first-of-type {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.em-recipients strong,
+.em-senders strong,
+.em-list strong {
+  color: var(--ink);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.em-recipients small,
+.em-senders small,
+.em-list small {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.em-recipients .badge,
+.em-senders .badge,
+.em-list .badge {
+  flex: none;
+}
+
+.em-recipients .is-bad > svg,
+.em-recipients .em-reason {
+  color: var(--bad);
+}
+
+.em-list button {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.em-list button:hover {
+  background: var(--surface-2);
+}
+
+.em-facts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.em-facts > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+}
+
+.em-facts dt {
+  color: var(--muted);
+}
+
+.em-facts dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.em-body {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.em-body p {
+  margin: 0;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.em-body small {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+/* The logo as an email shows it (server lib/email.js LOGO_ROOM). */
+.em-logo {
+  display: block;
+  max-width: 208px;
+  max-height: 56px;
+  border-radius: 6px;
+}
+
+/* Its white sheet, on the pale box of a sent email. */
+:root:not([data-theme='dark']) .em-body .em-logo {
+  mix-blend-mode: multiply;
+}
+
+/* A small email beside the logo's buttons: white in both themes, as mail apps show it. */
+.em-logo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 20px;
+}
+
+.em-sheet {
+  display: grid;
+  flex: 0 1 300px;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.em-sheet > :first-child {
+  margin-bottom: 6px;
+}
+
+.em-sheet p {
+  margin: 0;
+  color: #334155;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.em-no-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  gap: 6px;
+  width: 136px;
+  height: 40px;
+  border: 1px dashed #94a3b8;
+  border-radius: 6px;
+  color: #64748b;
+  font-size: 12.5px;
+}
+
+.em-logo-side {
+  display: grid;
+  flex: 1 1 240px;
+  gap: 12px;
+  min-width: 0;
+}
+
+.em-logo-side > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.em-logo-side > p strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.em-attached {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.em-attached li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.em-attached svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.em-attached small {
+  flex: none;
+  color: var(--muted);
+}
+
+.em-panel {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.em-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.em-chips button {
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.em-chips button:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.em-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.em-test .field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.em-footer-sample {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* An email's line in the lead's activity. */
+.tl-email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.tl-problem .tl-icon {
+  border-color: var(--bad);
+  background: var(--bad);
+}
+
+.contact-email {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .em-row {
+    grid-template-columns: 1fr;
+  }
+
+  /* The buttons go under the text when both do not fit. */
+  .em-card .card-head {
+    flex-wrap: wrap;
+  }
+
+  .em-card .card-head > div:first-child {
+    flex: 1 1 180px;
+  }
+
+  /* The text with its icon buttons on one line, the badge or "Use first" under the text. */
+  .em-senders li {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .em-senders li > div {
+    flex-basis: calc(100% - 140px);
+  }
+
+  .em-senders li > .badge,
+  .em-senders li > .btn {
+    order: 1;
+    margin-left: 28px;
+  }
+
+  .em-test .btn {
+    width: 100%;
+  }
 }

@@ -4,6 +4,7 @@ import { canEditCustomer, canSeeCustomer, customerScope, isManager, isOwner, lea
 import { cleanCustomer, createCustomer, duplicateGstinError, resolveOwner } from '../lib/customers.js';
 import { escapeRegex, forbidden, isId, notFound, str, wrap } from '../lib/http.js';
 import Customer from '../models/Customer.js';
+import EmailMessage from '../models/EmailMessage.js';
 import Lead from '../models/Lead.js';
 
 const router = Router();
@@ -97,6 +98,8 @@ router.delete('/:id', wrap(async (req, res) => {
   const leads = await Lead.countDocuments({ business: req.business._id, customer: customer._id });
   if (leads) throw forbidden(`${customer.displayName} has ${leads} lead${leads === 1 ? '' : 's'}. Delete those leads first.`);
   await customer.deleteOne();
+  // Emails sent from a lead go with the lead (a deleted one may still be restored).
+  await EmailMessage.deleteMany({ business: req.business._id, customer: customer._id, lead: null });
   return res.status(204).send();
 }));
 

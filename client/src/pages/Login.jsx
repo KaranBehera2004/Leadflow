@@ -20,6 +20,11 @@ const rgb = (hex) => {
   return `${(value >> 16) & 255},${(value >> 8) & 255},${value & 255}`;
 };
 
+// The live server sleeps when nobody has used it for a while and takes up to a minute to wake. The
+// sign-in screen keeps asking quietly in that time; a notice shows only if it is still not answering
+// after that, and it goes away by itself as soon as the server answers.
+const WAKE_MS = 60000;
+
 function Field({ id, label, icon: Icon, action, hint, children }) {
   return (
     <div className="login-field">
@@ -39,6 +44,7 @@ function Field({ id, label, icon: Icon, action, hint, children }) {
 export default function Login({ onSignedIn }) {
   const dark = useTheme() === 'dark';
   const [status, setStatus] = useState(null);
+  const [waking, setWaking] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -47,9 +53,20 @@ export default function Login({ onSignedIn }) {
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
 
   useEffect(() => {
-    api.setupStatus()
-      .then((result) => { setStatus(result); applyAccent(result.accent); })
-      .catch((err) => setStatus({ setupRequired: false, offline: true, message: err.message }));
+    const started = Date.now();
+    let stopped = false;
+    let timer;
+    const ask = () => api.setupStatus()
+      .then((result) => { if (!stopped) { setStatus(result); applyAccent(result.accent); } })
+      .catch(() => {
+        if (stopped) return;
+        const waited = Date.now() - started;
+        if (waited >= WAKE_MS) setStatus((current) => (current && !current.offline ? current : { setupRequired: false, offline: true }));
+        else if (waited >= 4000) setWaking(true);
+        timer = setTimeout(ask, waited >= WAKE_MS ? 10000 : 3000);
+      });
+    ask();
+    return () => { stopped = true; clearTimeout(timer); };
   }, []);
 
   const setup = Boolean(status?.setupRequired);
@@ -100,7 +117,7 @@ export default function Login({ onSignedIn }) {
         <ThemeToggle className="login-theme" />
         <div className="login-card">
           <BrandLockup name={appName} />
-          {!status ? <div className="login-wait"><Spinner label="Connecting…" /></div> : (
+          {!status ? <div className="login-wait"><Spinner label={waking ? 'Starting the server. This can take up to a minute…' : 'Connecting…'} /></div> : (
             <>
               <h2>{setup ? 'Create the Super Admin' : 'Welcome back'}</h2>
               <p className="login-sub">
@@ -108,7 +125,7 @@ export default function Login({ onSignedIn }) {
               </p>
 
               <form className="login-form" onSubmit={submit} noValidate>
-                {status.offline && <Notice tone="danger" title="The server is not reachable">{status.message}</Notice>}
+                {status.offline && <Notice tone="warning" title="Still connecting">The server has not answered yet. Check your internet connection. This message goes away by itself once it answers.</Notice>}
                 {setup && !status.setupEnabled && (
                   <Notice tone="warning" title="First-time setup is off">Add <code>SETUP_KEY</code> to <code>server/.env</code>, restart the server, then reload this page.</Notice>
                 )}
