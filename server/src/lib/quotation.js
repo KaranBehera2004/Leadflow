@@ -1,6 +1,7 @@
 import BusinessAsset from '../models/BusinessAsset.js';
 import { quotationSettingsOf } from './business.js';
 import { num, str } from './http.js';
+import { pickBank, pickPayment } from './payment.js';
 import { computeQuote } from './quote.js';
 
 // Quotations: what a quotation PDF says (its content), who must approve one, and how the lead's
@@ -24,6 +25,8 @@ export function pickQuotationFields(input = {}, base = {}) {
   if (input.notes !== undefined) out.notes = str(input.notes, 2000);
   if (typeof input.customTerms === 'boolean') out.customTerms = input.customTerms;
   if (input.terms !== undefined) out.terms = str(input.terms, 4000);
+  if (typeof input.customPayment === 'boolean') out.customPayment = input.customPayment;
+  if (input.payment !== undefined) out.payment = pickPayment(input.payment);
   if (input.validityDays !== undefined) out.validityDays = Math.round(num(input.validityDays, { min: 1, max: 365 }) ?? base.validityDays ?? 15);
   return out;
 }
@@ -87,6 +90,8 @@ export function quotationContent({ lead, business, quotation, at = new Date(), a
     intro: fill(quotation.customIntro ? quotation.intro : settings.intro),
     notes: quotation.notes || '',
     terms: quotation.customTerms ? quotation.terms || '' : catalog.quoteTerms || '',
+    payment: pickPayment(quotation.customPayment ? quotation.payment : catalog.payment),
+    bank: pickBank(catalog.bank),
     bankDetails: catalog.bankDetails || '',
     items,
     discount,
@@ -97,25 +102,28 @@ export function quotationContent({ lead, business, quotation, at = new Date(), a
   };
 }
 
+/** A made-up lead with a quote, for showing a design before the business has one of its own. */
+export const sampleLead = (business) => ({
+  number: 1,
+  title: 'WhatsApp Business API and Cloud Telephony',
+  value: 0,
+  customer: {
+    companyName: 'Sample Customer Pvt Ltd', legalName: 'Sample Customer Private Limited', contactName: 'Ravi Kumar', designation: 'Purchase Manager',
+    address: { line1: 'Plot 12, Hitech City Road', city: 'Hyderabad', state: business.address?.state || 'Telangana', pincode: '500081' },
+    phone: '+91 98765 43210', email: 'ravi@samplecustomer.in', gstin: '36AABCS1234F1Z5',
+  },
+  items: [
+    { kind: 'plan', productName: 'WhatsApp (WABA)', name: 'Growth', caption: 'Yearly', unit: 'year', price: 60000, listPrice: 60000, qty: 1, gst: true, setupFee: 5000, setupLabel: 'One-time setup', details: ['Wallet: ₹10,000 included', 'Marketing message: ₹0.90 / message', 'Green tick application support'] },
+    { kind: 'plan', productName: 'Cloud Telephony', name: 'Standard', caption: 'Per user', unit: 'user / year', price: 800, listPrice: 800, qty: 10, qtyLabel: 'users', gst: true, details: ['Free minutes: 500 / month'] },
+    { kind: 'addon', productName: 'Cloud Telephony', name: 'AI call summaries', caption: 'Add-on', unit: 'user / year', price: 1200, listPrice: 1200, qty: 10, qtyLabel: 'users', gst: true, details: [] },
+  ],
+  quote: { gstRate: business.catalogSettings?.gstRate ?? 18 },
+});
+
 /** A made-up quotation for the design page when the business has no quoted lead yet. */
 export function sampleContent(business) {
   const catalog = business.catalogSettings || {};
-  const lead = {
-    number: 1,
-    title: 'WhatsApp Business API and Cloud Telephony',
-    value: 0,
-    customer: {
-      companyName: 'Sample Customer Pvt Ltd', legalName: 'Sample Customer Private Limited', contactName: 'Ravi Kumar', designation: 'Purchase Manager',
-      address: { line1: 'Plot 12, Hitech City Road', city: 'Hyderabad', state: business.address?.state || 'Telangana', pincode: '500081' },
-      phone: '+91 98765 43210', email: 'ravi@samplecustomer.in', gstin: '36AABCS1234F1Z5',
-    },
-    items: [
-      { kind: 'plan', productName: 'WhatsApp (WABA)', name: 'Growth', caption: 'Yearly', unit: 'year', price: 60000, listPrice: 60000, qty: 1, gst: true, setupFee: 5000, setupLabel: 'One-time setup', details: ['Wallet: ₹10,000 included', 'Marketing message: ₹0.90 / message', 'Green tick application support'] },
-      { kind: 'plan', productName: 'Cloud Telephony', name: 'Standard', caption: 'Per user', unit: 'user / year', price: 800, listPrice: 800, qty: 10, qtyLabel: 'users', gst: true, details: ['Free minutes: 500 / month'] },
-      { kind: 'addon', productName: 'Cloud Telephony', name: 'AI call summaries', caption: 'Add-on', unit: 'user / year', price: 1200, listPrice: 1200, qty: 10, qtyLabel: 'users', gst: true, details: [] },
-    ],
-    quote: { gstRate: catalog.gstRate ?? 18 },
-  };
+  const lead = sampleLead(business);
   const content = quotationContent({ lead, business, quotation: { number: 1, revision: 0, validityDays: catalog.quoteValidityDays || 15 } });
   return { ...content, preparedBy: 'Your name' };
 }
@@ -140,6 +148,10 @@ export function followStage(lead, business, key, actor) {
   lead.stage = target.key;
   return true;
 }
+
+/** Why a quotation that is not final yet cannot go to the customer. */
+export const notFinalYet = (business) => (quotationSettingsOf(business).approval === 'none'
+  ? 'Finalise the quotation before you send it.' : 'Only an approved quotation can be sent. Send it for approval first.');
 
 /** A PDF's file name: "QT-0007 - Sample Customer Pvt Ltd.pdf". */
 export const pdfFileName = (content) => `${content.numberText} - ${content.customer.name}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.pdf';

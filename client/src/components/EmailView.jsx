@@ -13,6 +13,24 @@ export function EmailStatusBadge({ status }) {
   return <Badge tone={tone} dot title={text}>{label}</Badge>;
 }
 
+/** An email that is more than plain text, as it looked. It has a frame of its own, in which no script runs and links open in a new tab. */
+export function EmailFrame({ html }) {
+  const frame = useRef(null);
+  const [height, setHeight] = useState(480);
+  const measure = useCallback(() => {
+    const body = frame.current?.contentDocument?.body;
+    if (body) setHeight(body.offsetHeight);
+  }, []);
+  useEffect(() => {
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [measure]);
+  return (
+    <iframe ref={frame} className="em-frame" title="The email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" style={{ height }}
+      srcDoc={html.replace('<head>', '<head><base target="_blank">')} onLoad={measure} />
+  );
+}
+
 /** Asks for one email and keeps it fresh. onStatus: told each time the status is known. */
 function useEmail(id, onStatus) {
   const [email, setEmail] = useState(null);
@@ -50,7 +68,7 @@ export default function EmailView({ id, onClose, onStatus }) {
   const { email, error, checking, problem, check } = useEmail(id, onStatus);
   return (
     <Modal size="lg" onClose={onClose} className="em-view" title={email?.subject || 'Email'}
-      subtitle={email ? `Sent ${dateTime(email.sentAt)}${email.sentBy ? ` by ${email.sentBy}` : ''}` : undefined}
+      subtitle={email ? `Sent ${dateTime(email.sentAt)}${email.automatic ? ' by LeadFlow' : email.sentBy ? ` by ${email.sentBy}` : ''}` : undefined}
       footer={(
         <>
           {problem && <span className="em-problem">{problem}</span>}
@@ -73,7 +91,7 @@ export default function EmailView({ id, onClose, onStatus }) {
                 <li key={person.email} className={cx(info.tone === 'danger' && 'is-bad')}>
                   <info.icon size={16} />
                   <div>
-                    <strong>{person.email}{person.copy && <small> copy</small>}</strong>
+                    <strong>{email.automatic && person.name ? `${person.name} · ` : ''}{person.email}{person.copy && <small> copy</small>}</strong>
                     <small>{info.text}{person.statusAt ? ` ${dateTime(person.statusAt)}.` : ''}</small>
                     {info.tone === 'danger' && person.reason && <small className="em-reason">{person.reason}</small>}
                   </div>
@@ -86,11 +104,13 @@ export default function EmailView({ id, onClose, onStatus }) {
             <div><dt>From</dt><dd>{showSender(email.from)}</dd></div>
             <div><dt>Replies to</dt><dd>{email.replyTo.email}</dd></div>
           </dl>
-          <div className="em-body">
-            {email.logo && <img className="em-logo" src={api.email.logoUrl(email.logo)} alt="Logo" />}
-            <p>{email.text}</p>
-            {email.footer && <small>{email.footer}</small>}
-          </div>
+          {email.html ? <EmailFrame html={email.html} /> : (
+            <div className="em-body">
+              {email.logo && <img className="em-logo" src={api.email.logoUrl(email.logo)} alt="Logo" />}
+              <p>{email.text}</p>
+              {email.footer && <small>{email.footer}</small>}
+            </div>
+          )}
           {email.attachments.length > 0 && (
             <ul className="em-attached">
               {email.attachments.map((file, index) => (

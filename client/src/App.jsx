@@ -3,6 +3,7 @@ import { Ban, Lock, LogOut, RefreshCw, SearchX } from 'lucide-react';
 import { api, getBusinessId, hasToken, onSessionExpired, setBusinessId, setToken } from './lib/api';
 import { AppContext, ConfirmProvider, ToastProvider, useToast } from './lib/context';
 import { applyAccent } from './lib/meta';
+import { approvalOff } from './lib/quotation';
 import { navigate, useRoute } from './lib/router';
 import { NoWorkspace, Sidebar, Topbar, catalogNavLabel } from './components/Shell';
 import { Button, EmptyState, Spinner } from './components/ui';
@@ -26,6 +27,8 @@ import PlatformSettings from './pages/admin/PlatformSettings';
 import DeletedLeads from './pages/admin/DeletedLeads';
 
 const DEFAULT_PLATFORM = { appName: 'LeadFlow', accent: 'ember' };
+// The button in the email about a new lead (server lib/leadEmail.js) opens #/leads/<id>?business=<id>.
+const onLeadLink = () => /^#\/leads\/[a-f0-9]{24}/.test(window.location.hash);
 const readCached = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
 };
@@ -77,18 +80,19 @@ function Root() {
 
   useEffect(() => { applyAccent(platform.accent); }, [platform.accent]);
 
-  const signOut = useCallback((message) => {
+  // keepPlace: the address stays, so signing in again opens the lead that a link was for.
+  const signOut = useCallback((message, keepPlace = false) => {
     setToken('');
     setBusinessId('');
     setUser(null);
     setWorkspace(null);
     setBusinesses([]);
     setComposer(null);
-    navigate('/', { replace: true });
+    if (!keepPlace) navigate('/', { replace: true });
     if (typeof message === 'string' && message) toast(message, 'info');
   }, [setUser, toast]);
 
-  useEffect(() => onSessionExpired((message) => signOut(message || 'Your session ended. Please sign in again.')), [signOut]);
+  useEffect(() => onSessionExpired((message) => signOut(message || 'Your session ended. Please sign in again.', onLeadLink())), [signOut]);
 
   const loadWorkspace = useCallback(async () => {
     setWorkspaceLoading(true);
@@ -102,6 +106,16 @@ function Root() {
       setWorkspaceLoading(false);
     }
   }, []);
+
+  // Quotation approval can be switched while someone works. Every lead comes with the rule as it is now (server
+  // lib/access.js approvalNow), and when this screen still has the one from before, the business is loaded again.
+  const known = useRef(null);
+  known.current = workspace;
+  const noteApproval = useCallback((approval) => {
+    if (!approval || !known.current) return;
+    const { business: shown, permissions: may } = known.current;
+    if (approval.needed !== may.quotationNeedsApproval || approval.off !== approvalOff(shown)) loadWorkspace();
+  }, [loadWorkspace]);
 
   const refreshBusinesses = useCallback(async () => {
     const result = await api.businesses.list();
@@ -121,8 +135,10 @@ function Root() {
         setPlatform(me.platform);
         if (me.user.role === 'super_admin') {
           const list = await refreshBusinesses();
-          if (getBusinessId() && list.some((business) => business._id === getBusinessId())) await loadWorkspace();
-          else setBusinessId('');
+          // A link from an email names its business, as a Super Admin works in several.
+          const chosen = [route.query.business, getBusinessId()].find((id) => list.some((business) => business._id === id));
+          setBusinessId(chosen);
+          if (chosen) await loadWorkspace();
         } else {
           setBusinessId('');
           await loadWorkspace();
@@ -152,7 +168,7 @@ function Root() {
     setToken(result.token);
     setBooting(true);
     setUser(result.user);
-    navigate(result.user.role === 'super_admin' ? '/admin' : '/dashboard', { replace: true });
+    if (!onLeadLink()) navigate(result.user.role === 'super_admin' ? '/admin' : '/dashboard', { replace: true });
   };
 
   const business = workspace?.business || null;
@@ -168,6 +184,7 @@ function Root() {
     business,
     permissions,
     refreshWorkspace: loadWorkspace,
+    noteApproval,
     selectWorkspace,
     openComposer: (options = {}) => setComposer(options),
     dataVersion,
@@ -175,7 +192,7 @@ function Root() {
     signOut,
     stageOf: (key) => business?.pipelineStages.find((stage) => stage.key === key) || { key, name: key || '—', color: '#94a3b8' },
     route,
-  }), [user, setUser, platform, setPlatform, businesses, refreshBusinesses, business, permissions, loadWorkspace, selectWorkspace, dataVersion, signOut, route]);
+  }), [user, setUser, platform, setPlatform, businesses, refreshBusinesses, business, permissions, loadWorkspace, noteApproval, selectWorkspace, dataVersion, signOut, route]);
 
   const titles = {
     dashboard: 'Dashboard', leads: 'Leads', followups: 'Follow-ups', customers: 'Customers', catalog: catalogNavLabel(business),

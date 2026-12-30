@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
 import {
   DEFAULT_CATALOG_SETTINGS, DEFAULT_FEATURES, DEFAULT_LOST_REASONS, DEFAULT_QUOTATION_SETTINGS, DEFAULT_RULES, DEFAULT_SOURCES, DEFAULT_STAGES,
-  EMAIL_REPLY_TO, FEATURE_KEYS, LOGO_SIZES, QUOTATION_APPROVAL, QUOTATION_COLUMNS, QUOTATION_DENSITIES, QUOTATION_PAPERS, QUOTATION_TEMPLATES, RULE_KEYS,
+  EMAIL_REPLY_TO, FEATURE_KEYS, LOGO_SIZES, NEW_LEAD_EMAIL, QUOTATION_APPROVAL, QUOTATION_COLUMNS, QUOTATION_DENSITIES, QUOTATION_PAPERS, QUOTATION_TEMPLATES, RULE_KEYS,
   SUBSCRIPTION_STATUSES, TEMPLATE_FIELD_KEYS, clone,
 } from '../config/defaults.js';
+import { BANK_LENGTHS, PAYMENT_LENGTHS, textFields } from '../lib/payment.js';
 
 const stageSchema = new mongoose.Schema({
   key: { type: String, required: true, trim: true, lowercase: true },
@@ -123,6 +124,7 @@ const quotationSettingsSchema = new mongoose.Schema({
   footerNote: text(200, Q.footerNote),
   showPageNumbers: flag(Q.showPageNumbers),
   approval: { type: String, enum: QUOTATION_APPROVAL, default: Q.approval },
+  approvalFor: { type: String, enum: QUOTATION_APPROVAL.filter((who) => who !== 'none'), default: Q.approvalFor },
   moveStages: flag(Q.moveStages),
   assets: {
     logo: { type: Number, default: 0 },
@@ -156,6 +158,9 @@ const businessSchema = new mongoose.Schema({
     gstRate: { type: Number, min: 0, max: 100, default: DEFAULT_CATALOG_SETTINGS.gstRate },
     quoteValidityDays: { type: Number, min: 1, max: 365, default: DEFAULT_CATALOG_SETTINGS.quoteValidityDays },
     quoteTerms: { type: String, trim: true, maxlength: 4000, default: '' },
+    // "Bank information" on a quotation: how customers pay, the account they pay into, and anything else about it.
+    payment: textFields(PAYMENT_LENGTHS, DEFAULT_CATALOG_SETTINGS.payment),
+    bank: textFields(BANK_LENGTHS),
     bankDetails: { type: String, trim: true, maxlength: 2000, default: '' },
   },
   quotationSettings: { type: quotationSettingsSchema, default: () => ({}) },
@@ -171,12 +176,15 @@ const businessSchema = new mongoose.Schema({
   whatsappTemplateFields: { type: [templateFieldsSchema], default: [] },
   email: { type: emailSchema, default: null },
   // Kept apart from the connection too. footer: the small line under every email; null writes it from the
-  // business profile. logo: the picture on top (models/EmailLogo.js). emailTemplates: unset until the
-  // business changes the ready ones (config/defaults.js).
+  // business profile. logo: the picture on top (models/EmailLogo.js). newLead: who gets the email about a new
+  // lead; newLeadCc: the addresses that get a copy of it. emailTemplates: unset until the business changes the
+  // ready ones (config/defaults.js).
   emailOptions: {
     replyTo: { type: String, enum: EMAIL_REPLY_TO, default: 'person' },
     footer: { type: String, trim: true, maxlength: 500, default: null },
     logo: { type: mongoose.Schema.Types.ObjectId, ref: 'EmailLogo', default: null },
+    newLead: booleans(Object.keys(NEW_LEAD_EMAIL), NEW_LEAD_EMAIL),
+    newLeadCc: { type: [{ type: String, trim: true, lowercase: true, maxlength: 160 }], default: [] },
   },
   emailTemplates: { type: [emailTemplateSchema], default: undefined },
 }, { timestamps: true });

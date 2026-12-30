@@ -3,7 +3,7 @@ import { ArrowRight, Check, FileText, History, LayoutTemplate, MessageCircle, Ro
 import { api } from '../lib/api';
 import { useApp } from '../lib/context';
 import { customerName, dateLong, dateTime, inr, leadNo, personName } from '../lib/format';
-import { QUOTATION_STATUS, latestVersion, quotationNumber } from '../lib/quotation';
+import { approvalOff, latestVersion, quotationNumber, statusOf } from '../lib/quotation';
 import { navigate } from '../lib/router';
 import { FIELD_OPTIONS, QUOTATION_FIELDS, blankContext, fieldValue, fillBlanks, oneLine, sameFields } from '../lib/templateFields';
 import { Badge, Button, IconButton, Input, Modal, Notice, Segmented, Select, Spinner, TextArea } from './ui';
@@ -104,6 +104,8 @@ function TemplateFields({ purpose, templates, error, choice, onChoice, from, con
     );
   }
   const template = templates.find((item) => item.templateId === choice.templateId);
+  const off = approvalOff(context.business);
+  const needs = off ? 'a finalised quotation' : 'an approved quotation';
   const set = (patch) => onChoice({ ...choice, ...patch });
   // Choosing a template fills every blank: as the team saved it, else from the words around it.
   const pick = (templateId) => {
@@ -148,7 +150,7 @@ function TemplateFields({ purpose, templates, error, choice, onChoice, from, con
   };
   const options = templates.map((item) => ({
     value: item.templateId,
-    label: `${item.name} · ${item.language}${item.unavailable ? ' (not from here)' : item.document && purpose !== 'quotation' && !approved ? ' (needs an approved quotation)' : ''}`,
+    label: `${item.name} · ${item.language}${item.unavailable ? ' (not from here)' : item.document && purpose !== 'quotation' && !approved ? ` (needs ${needs})` : ''}`,
     disabled: Boolean(item.unavailable) || (item.document && purpose !== 'quotation' && !approved),
     group: purpose === 'quotation' ? undefined : item.document ? 'With the quotation PDF' : 'Templates',
   }));
@@ -160,7 +162,7 @@ function TemplateFields({ purpose, templates, error, choice, onChoice, from, con
       {template && (
         <>
           {template.document && purpose !== 'quotation' && (
-            <p className="wa-doc-note"><FileText size={14} />The lead’s approved quotation PDF goes in this template’s Document heading.</p>
+            <p className="wa-doc-note"><FileText size={14} />The lead’s quotation PDF goes in this template’s Document heading.</p>
           )}
           {blankCount > 0 && (
             <section className="wa-blanks" aria-label="Template values">
@@ -178,7 +180,7 @@ function TemplateFields({ purpose, templates, error, choice, onChoice, from, con
                   field={choice.fields[blank.key] || { field: 'custom' }} value={choice.values[blank.key] || ''}
                   onField={(field) => setField('body', blank, field, template.body)} onValue={(value) => setValue('body', blank, value)} />
               ))}
-              {needsQuote && <p className="field-hint">Quotation values come from an approved quotation. This lead has none yet, so type them or approve the quotation first.</p>}
+              {needsQuote && <p className="field-hint">Quotation values come from {needs}. This lead has none yet, so type them or {off ? 'finalise' : 'approve'} the quotation first.</p>}
               {canSave && (
                 <div className="wa-blanks-save">
                   {changed ? (
@@ -205,27 +207,30 @@ function TemplateFields({ purpose, templates, error, choice, onChoice, from, con
   );
 }
 
-// What stops the quotation from going: there is none yet, or it is not approved.
+// What stops the quotation from going: there is none yet, or it is not approved (finalised, with approval off).
 function QuotationNotReady({ lead, number, onOpen }) {
+  const { business, permissions } = useApp();
   const quotation = lead.quotation;
+  const word = approvalOff(business) ? 'finalised' : 'approved';
+  const next = permissions.quotationNeedsApproval ? 'Send it for approval' : 'Finalise it';
   if (!quotation) {
     return (
       <Notice icon={FileText} title="This lead has no quotation yet"
         action={<Button size="sm" variant="secondary" iconRight={ArrowRight} onClick={onOpen}>Create quotation</Button>}>
-        Prepare it in the quotation studio. Once it is approved, you can send it from here.
+        Prepare it in the quotation studio. Once it is {word}, you can send it from here.
       </Notice>
     );
   }
-  const status = QUOTATION_STATUS[quotation.status] || QUOTATION_STATUS.draft;
+  const status = statusOf(quotation);
   const why = {
-    draft: 'It is still a draft. Send it for approval from the quotation studio.',
-    pending: 'It is waiting for the Business Admin’s approval.',
-    changes: `Changes were requested${quotation.reviewNote ? `: “${quotation.reviewNote}”` : ''}. Make them and send it for approval again.`,
+    draft: `It is still a draft. ${next} in the quotation studio.`,
+    pending: approvalOff(business) ? 'It was sent for approval, which is switched off now. Finalise it in the quotation studio.' : 'It is waiting for the Business Admin’s approval.',
+    changes: `Changes were requested${quotation.reviewNote ? `: “${quotation.reviewNote}”` : ''}. Make them, then ${next === 'Finalise it' ? 'finalise it' : 'send it for approval again'}.`,
   }[quotation.status];
   return (
-    <Notice tone="warning" icon={status.icon} title={<span className="wa-not-ready">{number} is not approved yet <Badge tone={status.tone} dot>{status.label}</Badge></span>}
+    <Notice tone="warning" icon={status.icon} title={<span className="wa-not-ready">{number} is not {word} yet <Badge tone={status.tone} dot>{status.label}</Badge></span>}
       action={<Button size="sm" variant="secondary" iconRight={ArrowRight} onClick={onOpen}>Open quotation</Button>}>
-      {why} Only an approved quotation can be sent on WhatsApp.
+      {why} Only {word === 'finalised' ? 'a finalised' : 'an approved'} quotation can be sent on WhatsApp.
     </Notice>
   );
 }
@@ -270,7 +275,7 @@ export default function WhatsAppSend({ lead, purpose = 'message', onClose, onSen
   const customerCaption = `Dear ${contact || 'Sir/Madam'},\n\nPlease find attached our quotation ${number}.\n\nRegards,\n${business.name}`;
   const about = `${leadNo(lead.number)} · ${lead.title} for ${customerName(customer)}`;
   const teamText = (member) => `Hi ${member.name.split(' ')[0]}, about ${about}: `;
-  const teamCaption = (member) => `Hi ${member.name.split(' ')[0]},\n\nThe approved quotation ${number} for ${customerName(customer)} (${leadNo(lead.number)}).\n\n${personName(user)}`;
+  const teamCaption = (member) => `Hi ${member.name.split(' ')[0]},\n\nThe ${approved ? statusOf(lead.quotation).label.toLowerCase() : 'approved'} quotation ${number} for ${customerName(customer)} (${leadNo(lead.number)}).\n\n${personName(user)}`;
 
   const [requestId] = useState(newRequestId);
   const [team, setTeam] = useState([]);
@@ -443,9 +448,9 @@ export default function WhatsAppSend({ lead, purpose = 'message', onClose, onSen
             <FileText size={18} />
             <div>
               <strong>{number}</strong>
-              <small>{['Approved quotation, PDF', version?.approvedAt && dateLong(version.approvedAt), version?.total ? `total ${inr(version.total)}` : ''].filter(Boolean).join(' · ')}</small>
+              <small>{['Quotation PDF', version?.approvedAt && dateLong(version.approvedAt), version?.total ? `total ${inr(version.total)}` : ''].filter(Boolean).join(' · ')}</small>
             </div>
-            <Badge tone="success" dot>Approved</Badge>
+            <Badge tone="success" dot>{statusOf(lead.quotation).label}</Badge>
           </div>
           <div className="wa-quote-way">
             <Segmented size="sm" value={quoteWay} onChange={(value) => { setQuoteWay(value); setError(''); }}

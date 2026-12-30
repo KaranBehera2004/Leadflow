@@ -9,6 +9,7 @@ import { INDIAN_STATES, cleanGstin, inspectGstin } from '../lib/gstin';
 import { FEATURES, RULES, SUBSCRIPTION_LABELS } from '../lib/meta';
 import { navigate } from '../lib/router';
 import EmailSettings from '../components/EmailSettings';
+import QuotationApproval from '../components/QuotationApproval';
 import { ListEditor, StageEditor, SwitchList, stagesPayload } from '../components/editors';
 import { Badge, Button, Card, Input, Notice, PageHeader, Select, Spinner, cx } from '../components/ui';
 
@@ -180,7 +181,8 @@ function CatalogSection({ business }) {
         <div className="row-gap muted small"><Package size={14} />Products and prices live in the <button type="button" className="link-btn" onClick={() => navigate('/catalog')}>catalog</button>.</div>
         <SaveBar saving={saving} error={error} onSave={() => save({ catalogSettings: { ...form, gstRate: Number(form.gstRate) } }, 'Catalog settings saved')} />
       </Card>
-      <Card title="Quotation PDF and approval" subtitle="Logo, layout, colours, terms, bank details, signature, validity, and who approves quotations.">
+      <QuotationApproval />
+      <Card title="Quotation PDF" subtitle="Logo, layout, colours, bank information, terms, signature and validity.">
         <div className="design-link">
           <Palette size={20} />
           <p>Everything on the quotation PDF, with a live preview, is in Quotation design.</p>
@@ -264,7 +266,7 @@ function WhatsAppSection({ business }) {
 
   if (!connection.connected) {
     return (
-      <Card title="Connect WhatsApp" subtitle="Send messages and approved quotations to customers from your JustConnect WhatsApp number. Their replies arrive in the WhatsApp app’s Inbox.">
+      <Card title="Connect WhatsApp" subtitle="Send messages and quotations to customers from your JustConnect WhatsApp number. Their replies arrive in the WhatsApp app’s Inbox.">
         <ol className="steps">
           <li>Open the <strong>JustConnect WhatsApp</strong> app and go to <strong>Integrations → API keys</strong>.</li>
           <li>Make a key with <strong>Add and update customers</strong>, <strong>Read templates</strong> and <strong>Send messages</strong> ticked. Pick the number to send from.</li>

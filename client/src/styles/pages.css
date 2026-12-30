@@ -4306,6 +4306,58 @@
   white-space: pre-wrap;
 }
 
+/* An email as it looked, on its own pale page. */
+.em-frame {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #f1f5f9;
+  color-scheme: light;
+}
+
+/* Who gets the email about a new lead. */
+.em-choices {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.em-choices .toggle-row {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.em-choices .toggle-row + .toggle-row {
+  border-top: 1px solid var(--line);
+}
+
+/* The people in CC of it: each in a chip, in the box where the next one is typed. */
+.em-cc .chips-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.em-cc .chip {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.em-cc .chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.em-cc .chip button {
+  flex: none;
+}
+
+.em-cc .list-add {
+  align-items: flex-start;
+}
+
 /* The logo as an email shows it (server lib/email.js LOGO_ROOM). */
 .em-logo {
   display: block;

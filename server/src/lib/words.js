@@ -48,3 +48,10 @@ export function addressLines(address = {}) {
 
 /** 7 Dec 2026 */
 export const longDate = (value) => (value ? new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '');
+/** 4:05 pm, with a normal space: some mail apps show the narrow one as a box. */
+const clock = (value) => new Date(value).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }).replace(/\s/g, ' ');
+/** 7 Dec 2026, 4:05 pm */
+export const longDateTime = (value) => (value ? `${longDate(value)}, ${clock(value)}` : '');
+
+/** "Ravi, Meera and Priya" */
+export const joined = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] || '');

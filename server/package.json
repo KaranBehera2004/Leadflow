@@ -6,6 +6,8 @@
   "scripts": {
     "test:hierarchy": "node --test test/hierarchy.test.js",
     "test:email": "node --test test/email.test.js",
+    "test:new-lead": "node --test test/new-lead-email.test.js",
+    "test:quotation": "node --test test/quotation.test.js",
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "db:check": "node scripts/db-check.js",

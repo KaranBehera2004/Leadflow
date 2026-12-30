@@ -12,6 +12,7 @@ export const emailReady = (business, permissions) => Boolean(
 
 // The same limits as the server's EMAIL_LIMITS and EMAIL_FILE_TYPES (config/defaults.js).
 export const MAX_PEOPLE = 10;
+export const MAX_NEW_LEAD_CC = 10;
 export const MAX_FILES = 5;
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 10 * 1024 * 1024;

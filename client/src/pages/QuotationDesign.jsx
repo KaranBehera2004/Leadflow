@@ -2,14 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ImageUp, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useConfirm, useToast } from '../lib/context';
+import { bankInformationOf } from '../lib/payment';
 import { INTRO_PLACEHOLDERS } from '../lib/quotation';
+import { BankInformationFields, TermsField, focusBankProblem } from '../components/BankInformation';
 import PdfPreview from '../components/PdfPreview';
+import QuotationApproval from '../components/QuotationApproval';
 import { Button, Card, Field, Input, PageHeader, Segmented, TextArea, Toggle, cx } from '../components/ui';
 
 // Quotation design (#/quotation-design, Business Admin): how every quotation PDF looks — layout,
-// colour, logo, what the header, table and totals show, the closing, signature and footer — and
-// who has to approve quotations. The preview beside it is the real PDF, with the newest quoted
-// lead (or a sample). Images save as soon as they're chosen; everything else with Save.
+// colour, logo, what the header, table and totals show, the bank information, terms, signature and
+// footer — and the switch for quotation approval. The preview beside it is the real PDF, with the newest quoted
+// lead (or a sample). Images and the switch save as soon as they're chosen; everything else with Save.
 
 // The layouts (server lib/quotationPdf.js STYLES): each its own top, table head and total.
 const TEMPLATES = [
@@ -26,11 +29,6 @@ const TEMPLATES = [
 ];
 // Flat brand colours to choose from (any other can be typed in).
 const ACCENTS = ['#c2410c', '#ea580c', '#b91c1c', '#be123c', '#a16207', '#15803d', '#0f766e', '#0369a1', '#1d4ed8', '#0f172a', '#475569'];
-const APPROVAL = [
-  { value: 'agents', label: 'Agents’ quotations', text: 'Agents send theirs to the Business Admin. Admins and the Business Admin finalise their own.' },
-  { value: 'all', label: 'Agents’ and Admins’', text: 'Everyone except the Business Admin needs approval.' },
-  { value: 'none', label: 'Nobody’s', text: 'Whoever prepares a quotation finalises it. No approval step.' },
-];
 const ASSETS = {
   logo: { label: 'Logo', hint: 'At the top left. A wide PNG with a transparent background looks best.' },
   signature: { label: 'Signature', hint: 'Above the signatory’s name. A PNG with a transparent background.' },
@@ -38,13 +36,14 @@ const ASSETS = {
 };
 const HEX = /^#[0-9a-f]{6}$/i;
 
+// What Save saves: not the images and the approval switch, which save by themselves.
 const designOf = (business) => {
-  const { assets: _assets, ...design } = business.quotationSettings || {};
+  const { assets: _assets, approval: _approval, approvalFor: _approvalFor, ...design } = business.quotationSettings || {};
   return { ...design, columns: { ...(design.columns || {}) } };
 };
 const catalogOf = (business) => {
   const settings = business.catalogSettings || {};
-  return { quoteValidityDays: settings.quoteValidityDays ?? 15, quoteTerms: settings.quoteTerms || '', bankDetails: settings.bankDetails || '' };
+  return { quoteValidityDays: settings.quoteValidityDays ?? 15, quoteTerms: settings.quoteTerms || '', ...bankInformationOf(business) };
 };
 
 /** One of the business's images: shown, replaced or removed straight away. */
@@ -136,6 +135,7 @@ export default function QuotationDesign() {
   const [design, setDesign] = useState(() => designOf(business));
   const [catalog, setCatalog] = useState(() => catalogOf(business));
   const [saving, setSaving] = useState(false);
+  const [checked, setChecked] = useState(false);
   const saved = useMemo(() => JSON.stringify([designOf(business), catalogOf(business)]), [business]);
   const dirty = JSON.stringify([design, catalog]) !== saved;
   const assets = business.quotationSettings?.assets || {};
@@ -154,9 +154,17 @@ export default function QuotationDesign() {
 
   const save = async () => {
     if (!HEX.test(design.accent || '')) { toast('Choose a colour like #c2410c.', 'error'); return; }
+    const wrong = focusBankProblem(catalog.bank);
+    if (wrong && design.showBank) { setChecked(true); toast('Check the bank account first.', 'error'); return; }
+    // Switched off with an account half typed: the one saved before stays.
+    const bank = wrong ? bankInformationOf(business).bank : catalog.bank;
     setSaving(true);
     try {
-      await api.settings.update({ quotationSettings: design, catalogSettings: { ...catalog, quoteValidityDays: Number(catalog.quoteValidityDays) || 15 } });
+      const { business: stored } = await api.settings.update({ quotationSettings: design, catalogSettings: { ...catalog, bank, quoteValidityDays: Number(catalog.quoteValidityDays) || 15 } });
+      // As the server tidied it (no spaces at the ends, a number for the days), so nothing looks unsaved. What was
+      // typed in the meantime stays.
+      setDesign((current) => (current === design ? designOf(stored) : current));
+      setCatalog((current) => (current === catalog ? catalogOf(stored) : current));
       await refreshWorkspace();
       toast('Quotation design saved. Every quotation uses it now.');
     } catch (err) {
@@ -232,7 +240,7 @@ export default function QuotationDesign() {
             <div className="form-grid two">
               <Input label="Title" value={design.title || ''} maxLength={40} onChange={(event) => set({ title: event.target.value })} hint="e.g. Quotation, Proforma invoice, Estimate" />
               <Input label="Number starts with" value={design.numberPrefix ?? ''} maxLength={12} onChange={(event) => set({ numberPrefix: event.target.value })} hint={`Numbers look like ${example}; a revision adds -R1.`} />
-              <Input label="Valid for" type="number" min="1" max="365" suffix="days" value={catalog.quoteValidityDays} onChange={(event) => setCatalogField({ quoteValidityDays: event.target.value })} hint="From the day it’s approved. Each quotation can change it." />
+              <Input label="Valid for" type="number" min="1" max="365" suffix="days" value={catalog.quoteValidityDays} onChange={(event) => setCatalogField({ quoteValidityDays: event.target.value })} hint="From the day it’s approved or finalised. Each quotation can change it." />
             </div>
           </Card>
 
@@ -269,21 +277,18 @@ export default function QuotationDesign() {
             </div>
           </Card>
 
-          <Card title="Terms, bank and closing">
-            <Toggle checked={design.showTerms} onChange={(showTerms) => set({ showTerms })} label="Terms & conditions" />
-            {design.showTerms && (
-              <TextArea rows={5} value={catalog.quoteTerms} maxLength={4000} onChange={(event) => setCatalogField({ quoteTerms: event.target.value })} aria-label="Standard terms and conditions"
-                placeholder={'1. Prices are exclusive of GST unless stated.\n2. 100% advance with the order.\n3. Wallet balance is non-refundable.'} hint="The standard terms. Each quotation can use its own." />
-            )}
-            <Toggle checked={design.showBank} onChange={(showBank) => set({ showBank })} label="Bank details" description="Beside the totals." />
-            {design.showBank && (
-              <TextArea rows={4} value={catalog.bankDetails} maxLength={2000} onChange={(event) => setCatalogField({ bankDetails: event.target.value })} aria-label="Bank details"
-                placeholder={'Account name\nBank, branch\nA/c no. · IFSC'} />
-            )}
-            <Input label="Closing line" value={design.closing || ''} maxLength={300} onChange={(event) => set({ closing: event.target.value })} placeholder="We look forward to working with you." />
+          <Card title="Bank information" subtitle="In a box of its own under the totals. A quotation can have its own payment details; the account is the same on all.">
+            <Toggle checked={design.showBank} onChange={(showBank) => set({ showBank })} label="Show bank information" />
+            {design.showBank && <BankInformationFields value={catalog} onChange={setCatalog} showProblems={checked} />}
           </Card>
 
-          <Card title="Signature">
+          <Card title="Terms & conditions" subtitle="At the end, beside the signature.">
+            <Toggle checked={design.showTerms} onChange={(showTerms) => set({ showTerms })} label="Show terms & conditions" />
+            {design.showTerms && <TermsField value={catalog.quoteTerms} onChange={(quoteTerms) => setCatalogField({ quoteTerms })} payment={catalog.payment} hint="The standard terms, one on each line. A quotation can use its own." />}
+          </Card>
+
+          <Card title="Closing and signature">
+            <Input label="Closing line" value={design.closing || ''} maxLength={300} onChange={(event) => set({ closing: event.target.value })} placeholder="We look forward to working with you." />
             <Toggle checked={design.showSignature} onChange={(showSignature) => set({ showSignature })} label="Signature block" description="“For your business”, the signature and stamp, and the signatory." />
             {design.showSignature && (
               <>
@@ -302,21 +307,13 @@ export default function QuotationDesign() {
             <Toggle checked={design.showPageNumbers} onChange={(showPageNumbers) => set({ showPageNumbers })} label="Page numbers" description="“QT-0007 · Page 1 of 2” on every page." />
           </Card>
 
-          <Card title="Approval" subtitle="Whose quotations wait for the Business Admin before they can be downloaded.">
-            <div className="choice-cards" role="radiogroup" aria-label="Who needs approval">
-              {APPROVAL.map((option) => (
-                <button key={option.value} type="button" role="radio" aria-checked={design.approval === option.value}
-                  className={cx('choice-card', design.approval === option.value && 'active')} onClick={() => set({ approval: option.value })}>
-                  <span className="choice-dot" />
-                  <span><strong>{option.label}</strong><small>{option.text}</small></span>
-                </button>
-              ))}
-            </div>
+          <Card title="Lead stages">
             <Toggle checked={design.moveStages} onChange={(moveStages) => set({ moveStages })} label="Move the lead along with its quotation"
               description={followStages.every(Boolean)
-                ? `Starting a quotation moves the lead to “${followStages[0]}”, sending it to “${followStages[1]}”, and approval to “${followStages[2]}”.`
+                ? `Starting a quotation moves the lead to “${followStages[0]}”, sending it for approval to “${followStages[1]}”, and approving or finalising it to “${followStages[2]}”.`
                 : 'Moves the lead to your Quotation, Approval pending and Approval received stages, where you have them.'} />
           </Card>
+          <QuotationApproval />
           {dirty && (
             <div className="qd-savebar">
               <span>You have unsaved changes.</span>
@@ -328,7 +325,7 @@ export default function QuotationDesign() {
 
         <div className="qd-preview">
           <PdfPreview title="Preview" version={JSON.stringify([design, catalog, assets])} load={() => api.quotations.designPreview(design, catalog)}
-            note="Your newest quoted lead (or a sample), marked SAMPLE. Real quotations don’t have the mark once approved." />
+            note="Your newest quoted lead (or a sample), marked SAMPLE. Real quotations don’t have the mark once they are final." />
         </div>
       </div>
     </div>

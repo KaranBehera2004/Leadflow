@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { SUBSCRIPTION_STATUSES, clone } from '../config/defaults.js';
 import { allowRoles, protect } from '../middleware/auth.js';
-import { pickCatalogSettings, pickFeatures, pickProfile, pickRules, workspaceView } from '../lib/business.js';
+import { checkedCatalogSettings, pickFeatures, pickProfile, pickRules, workspaceView } from '../lib/business.js';
 import { loadJustConnect } from '../lib/catalog.js';
 import { badRequest, isId, notFound, num, str, wrap } from '../lib/http.js';
 import Business from '../models/Business.js';
@@ -133,7 +133,7 @@ router.patch('/:id', wrap(async (req, res) => {
   if (body.limits?.leads !== undefined) business.set('limits.leads', Math.round(num(body.limits.leads, { min: 1, max: 10000000 }) ?? business.limits.leads));
   Object.entries(pickFeatures(body.features)).forEach(([key, value]) => business.set(`features.${key}`, value));
   Object.entries(pickRules(body.rules)).forEach(([key, value]) => business.set(`rules.${key}`, value));
-  Object.entries(pickCatalogSettings(body.catalogSettings)).forEach(([key, value]) => business.set(`catalogSettings.${key}`, value));
+  Object.entries(checkedCatalogSettings(body.catalogSettings)).forEach(([key, value]) => business.set(`catalogSettings.${key}`, value));
   await business.save();
   const stats = await statsFor([business._id]);
   return res.json({ business: { ...workspaceView(business), stats: stats(business._id) } });

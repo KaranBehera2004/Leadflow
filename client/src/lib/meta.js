@@ -20,8 +20,8 @@ export const FEATURES = [
   { key: 'followUps', label: 'Follow-ups', description: 'A daily list of overdue and upcoming follow-ups.' },
   { key: 'reports', label: 'Reports', description: 'Funnel, team, product, source and trend reports.' },
   { key: 'export', label: 'CSV export', description: 'Download leads as a spreadsheet.' },
-  { key: 'whatsapp', label: 'WhatsApp', description: 'Send messages and approved quotations to customers from a connected JustConnect WhatsApp number.' },
-  { key: 'email', label: 'Email', description: 'Send emails and approved quotations to customers from the business’s own address, through its Brevo account.' },
+  { key: 'whatsapp', label: 'WhatsApp', description: 'Send messages and quotations to customers from a connected JustConnect WhatsApp number.' },
+  { key: 'email', label: 'Email', description: 'Send emails and quotations to customers from the business’s own address, through its Brevo account.' },
 ];
 
 export const RULES = [

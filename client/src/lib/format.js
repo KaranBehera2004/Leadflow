@@ -13,6 +13,8 @@ export const count = (value) => numberFormat.format(Number(value) || 0);
 
 export const leadNo = (number) => `LD-${String(number || 0).padStart(4, '0')}`;
 export const personName = (user) => (user ? user.name || [user.firstName, user.lastName].filter(Boolean).join(' ') : '');
+/** "Asha", "Asha and Vikram", "Asha, Vikram, Meera and 2 more". */
+export const namesText = (list) => (list.length > 3 ? `${list.slice(0, 3).join(', ')} and ${list.length - 3} more` : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] || '');
 export const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?';
 export const customerName = (customer) => (customer ? customer.companyName || customer.tradeName || customer.legalName || customer.contactName || 'Customer' : 'Customer');
 

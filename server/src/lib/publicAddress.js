@@ -1,6 +1,7 @@
 import Platform from '../models/Platform.js';
 
-// Where the internet reaches LeadFlow: Brevo reports there, and mail apps fetch the logo from there.
+// Where the internet reaches LeadFlow: its server (Brevo reports there, and mail apps fetch the logo from
+// there) and its screens (which sites may call the API, and where the button in an email goes).
 
 /** This server's own public address: set by hand, given by Render, or the one the request came in on. '' on someone's own computer. */
 export function publicAddress(req) {
@@ -19,3 +20,25 @@ export async function rememberAddress() {
 export async function liveAddress(req) {
   return publicAddress(req) || (await Platform.findOne({ key: 'platform' }).select('publicAddress').lean())?.publicAddress || '';
 }
+
+// Which sites may call the API. CLIENT_URL lists them (comma-separated; a trailing "/" or capitals
+// are fine). Every Vercel address of the LeadFlow project (production, branch and per-deployment
+// links) and a screen running on this computer are allowed as well, so opening the app from another
+// of its links never shows "The server is not reachable". Sign-in uses a bearer token, not cookies,
+// so allowing a site does not let it act for anyone.
+const cleanOrigin = (origin) => String(origin || '').trim().replace(/\/+$/, '').toLowerCase();
+const listedSites = () => (process.env.CLIENT_URL || 'https://leadflow-app-git-main-karanbehera844-7153.vercel.app').split(',').map(cleanOrigin).filter(Boolean);
+const PROJECT_SITES = /^https:\/\/leadflow[a-z0-9-]*-karanbehera844-7153\.vercel\.app$/;
+const THIS_COMPUTER = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+export const originAllowed = (origin) => {
+  const site = cleanOrigin(origin);
+  return !site || listedSites().includes(site) || PROJECT_SITES.test(site) || THIS_COMPUTER.test(site);
+};
+
+// Where everyone can open the app. Vercel's links to a branch or to one deployment (PROJECT_SITES) ask for
+// a Vercel login first, so an email never points at those, nor at someone's own computer.
+const HOME = 'https://leadflow-app-livid.vercel.app';
+const opensForAll = (site) => site.startsWith('https://') && originAllowed(site) && !PROJECT_SITES.test(site);
+
+/** The address of the screens, for a button in an email: the site this request came from, else one in CLIENT_URL. */
+export const siteAddress = (req) => [cleanOrigin(req.get('origin')), ...listedSites()].find(opensForAll) || HOME;

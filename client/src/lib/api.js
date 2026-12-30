@@ -223,6 +223,7 @@ export const api = {
     removeLogo: () => del('/email/logo'),
     logoUrl: (logo) => logo.link || `${BASE}/shared/email-logo/${logo.id}.png`,
     test: (body) => post('/email/test', body),
+    newLeadExample: () => get('/email/new-lead'),
     // kind: 'lead' | 'customer'.
     send: (kind, id, body) => post(`/email/${kind}/${id}/send`, body),
     message: (id, check) => get(`/email/messages/${id}`, check ? { check: 1 } : undefined),

@@ -3,6 +3,7 @@
 
 export const ROLES = ['super_admin', 'business_admin', 'operational_manager', 'admin', 'agent'];
 export const BUSINESS_ROLES = ['business_admin', 'operational_manager', 'admin', 'agent'];
+export const ROLE_NAMES = { super_admin: 'Super Admin', business_admin: 'Business Admin', operational_manager: 'Operational Manager', admin: 'Admin', agent: 'Agent' };
 // Who a team member can message on WhatsApp from a lead (Send WhatsApp → To → Your team).
 export const WHATSAPP_TEAM_ROLES = ['business_admin', 'operational_manager'];
 // Where a WhatsApp template's {{1}}, {{2}}… take their values from (Send WhatsApp → Template). The
@@ -39,7 +40,12 @@ export const DEFAULT_FEATURES = { catalog: false, customers: true, gstLookup: tr
 export const RULE_KEYS = ['agentsSeeAllLeads', 'agentsSeeAllCustomers', 'agentsEditPrices', 'agentsExport', 'teamDeletesLeads'];
 export const DEFAULT_RULES = { agentsSeeAllLeads: false, agentsSeeAllCustomers: false, agentsEditPrices: true, agentsExport: false, teamDeletesLeads: true };
 
-export const DEFAULT_CATALOG_SETTINGS = { label: 'Products', otherLabel: 'Others', gstRate: 18, quoteValidityDays: 15, quoteTerms: '', bankDetails: '' };
+// payment: what a quotation says about paying, under "Bank information". The account itself (`bank`, lib/payment.js)
+// starts empty; bankDetails is anything else about paying, in the business's own words.
+export const DEFAULT_CATALOG_SETTINGS = {
+  label: 'Products', otherLabel: 'Others', gstRate: 18, quoteValidityDays: 15, quoteTerms: '', bankDetails: '',
+  payment: { mode: 'Prepaid', terms: '100% advance payment', validity: '1 Year' },
+};
 
 // Quotations: how the PDF looks (Business Admin → Quotation design) and who must approve one
 // before it can be downloaded. Terms, bank details, validity and GST rate stay in catalogSettings.
@@ -48,8 +54,9 @@ export const QUOTATION_TEMPLATES = ['modern', 'classic', 'minimal', 'banner', 'c
 export const QUOTATION_PAPERS = ['A4', 'LETTER'];
 export const QUOTATION_DENSITIES = ['comfortable', 'compact'];
 export const LOGO_SIZES = ['small', 'medium', 'large'];
-// agents: only Agents' quotations need the Business Admin's approval; all: Agents' and Admins';
-// none: nobody's. The Business Admin's own quotations never wait.
+// Whose quotations wait for the Business Admin. agents: only Agents'; all: everyone's but the Business Admin's own;
+// none: nobody's, as quotation approval is switched off (the Business Admin can do that at any time). Discounts have
+// an approval of their own (lib/discountApproval.js), which this never changes.
 export const QUOTATION_APPROVAL = ['agents', 'all', 'none'];
 export const QUOTATION_STATUSES = ['draft', 'pending', 'approved', 'changes'];
 export const QUOTATION_ASSETS = ['logo', 'signature', 'stamp'];
@@ -85,6 +92,7 @@ export const DEFAULT_QUOTATION_SETTINGS = {
   footerNote: 'This is a computer-generated quotation.',
   showPageNumbers: true,
   approval: 'agents',
+  approvalFor: 'agents', // whose it is again once approval is switched back on
   moveStages: true,
 };
 
@@ -101,7 +109,11 @@ export const EMAIL_REPLY_TO = ['person', 'from'];
 // What is known of an email to one person, in the order a later report replaces an earlier one.
 export const EMAIL_STATUSES = ['sent', 'deferred', 'soft_bounce', 'delivered', 'opened', 'clicked', 'unsubscribed', 'hard_bounce', 'invalid', 'blocked', 'error', 'spam'];
 export const EMAIL_PROBLEMS = ['soft_bounce', 'hard_bounce', 'invalid', 'blocked', 'error', 'spam'];
-export const EMAIL_LIMITS = { senders: 10, people: 10, templates: 30, files: 5, fileBytes: 4 * 1024 * 1024, totalBytes: 10 * 1024 * 1024 };
+export const EMAIL_LIMITS = { senders: 10, people: 10, newLeadCc: 10, templates: 30, files: 5, fileBytes: 4 * 1024 * 1024, totalBytes: 10 * 1024 * 1024 };
+// Who gets the email LeadFlow sends by itself when a lead is added (lib/leadEmail.js). agent: who created the
+// lead, and who it is assigned to; manager: their Operational Manager; admins: every Business Admin. Anyone else the
+// Business Admin wants gets a copy (emailOptions.newLeadCc).
+export const NEW_LEAD_EMAIL = { agent: true, manager: true, admins: true };
 export const EMAIL_FILE_TYPES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt', 'rtf', 'odt', 'ods', 'jpg', 'jpeg', 'png', 'gif', 'zip', 'ics'];
 // Ready emails (Send email → Template) until a business saves its own in Settings → Email. The {…}
 // blanks fill from the lead (client/src/lib/email.js BLANKS); quotation: the approved PDF goes with it.

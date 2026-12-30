@@ -28,7 +28,7 @@ OBD and more) and the quote, with GST, is worked out for them.
 - **Stages**: Identified → Product demo → Quotation → Approval pending → Approval received → Order closed. Order closed is the "won" stage. Lost is separate and needs a reason. Business Admins can rename, recolour, reorder and add stages. Moving a lead (a click on its stage, **Mark won**, or a drop on the board) asks first: going forward, each stage left behind (the current one and any skipped) must be ticked as done; an optional note is saved with the move in the lead's history.
 - **Customers** with full business, GST, contact and address details. Typing a GSTIN checks it and fills the business name, PAN, GST status and address (see GST auto-fill). Whatever an agent saves, the Business Admin sees.
 - **Follow-ups**: overdue, today and upcoming lists, with call, WhatsApp and email buttons and "log and plan next".
-- **Quotations**: a printable A4 quotation for every lead (Print → Save as PDF), using the business's address, terms and bank details.
+- **Quotations**: a printable A4 quotation for every lead (Print → Save as PDF), using the business's address, bank information and terms.
 - **Catalog editor**: every product card, plan, price, rate line, one-time cost and add-on can be edited, duplicated, hidden or reordered. "Load the JustConnect catalog" restores the standard cards.
 - **Reports**: stage funnel, monthly leads and won value, team performance, products, lead sources and lost reasons for any period.
 - **Light and dark mode**: the sun/moon button on the sign-in page and in the top bar. Each browser remembers its own choice. Quotations always print on white.
@@ -97,7 +97,7 @@ The Super Admin's **Platform settings → System & database** page shows which d
 
 1. Open the app. On an empty database the sign-in screen offers **Create the Super Admin**; enter your details and the `SETUP_KEY` from `server/.env`. This works only once.
 2. As Super Admin, go to **Businesses → New business**, name it ImpactVibes, choose **JustConnect catalog** as the starting point, and create its Business Admin (a password is generated for you to share).
-3. The Business Admin signs in, checks **Settings** (business profile, GSTIN, quotation terms, bank details) and adds Admins and Agents under **Team**.
+3. The Business Admin signs in, checks **Settings** (business profile, GSTIN), **Quotation design** (bank account, terms) and adds Admins and Agents under **Team**.
 
 Forgot a password? Under **Team → edit**, a Business Admin can set a new one for anyone in the business, and an Admin for Agents. The Super Admin can do the same from **Businesses → Manage → Team**. For the Super Admin's own password (or anyone's), run this in this folder. It asks for the new password and changes it in the database that `MONGO_URI` points to:
 
@@ -120,12 +120,23 @@ Use **Test** to see the provider's reply before saving. Keys are stored encrypte
 
 After a lead's demo, its owner prepares the quotation: from the lead (**Create quotation**, or by moving it to the Quotation stage), which opens the quotation studio with the words on the left and the PDF beside them, updating as they type.
 
-1. **Draft**: the Agent writes the subject, introduction, notes, validity and terms over the lead's quote lines. Changes save by themselves; every preview page says DRAFT.
+1. **Draft**: the Agent writes the subject, introduction, notes, validity, payment details and terms over the lead's quote lines. Changes save by themselves; every preview page says DRAFT.
 2. **Send for approval**: it goes to the Business Admin (the sidebar's **Quotations** shows a count), and the lead moves to *Approval pending*.
 3. The Business Admin **approves** it, or **sends it back** with a note the Agent sees. Approval freezes what the quotation says, moves the lead to *Approval received*, and only then can anyone **download the PDF**.
 4. **Make changes** (or changing the quote lines) starts the next revision (QT-0007-R1) as a draft; earlier approved versions stay downloadable.
 
-The Business Admin designs the PDF in **Quotation design** (also under Settings): layout (ten: Modern, Classic, Minimal, Banner, Corporate, Elegant, Side stripe, Boxed, Letterhead, Soft — each with its own header, table head and total, not just another colour), colour, paper, logo, signature and stamp images, what the header, customer block and table show, CGST + SGST or IGST, amount in words, terms, bank details, signatory, footer, page numbers, and **who needs approval** (Agents only, Agents and Admins, or nobody). The PDF is made on the server (pdfkit, Inter font in `server/src/assets/fonts`, SIL Open Font License), so the approval rule can't be skipped.
+The Business Admin designs the PDF in **Quotation design** (also under Settings): layout (ten: Modern, Classic, Minimal, Banner, Corporate, Elegant, Side stripe, Boxed, Letterhead, Soft — each with its own header, table head and total, not just another colour), colour, paper, logo, signature and stamp images, what the header, customer block and table show, CGST + SGST or IGST, amount in words, bank information, terms, signatory, footer, page numbers, and **quotation approval** (below). The PDF is made on the server (pdfkit, Inter font in `server/src/assets/fonts`, SIL Open Font License), so the approval rule can't be skipped.
+
+**Quotation approval can be switched off and on at any time** by the Business Admin or the Super Admin, at the top of **Quotations** (also in **Quotation design** and **Settings → Catalog & quotations**). While it is on, choose whose quotations need it: *Agents and Operational Managers*, or *Agents only*. While it is off, everyone finalises their own quotations: **Finalise** freezes the quotation and opens the PDF, WhatsApp and email just as an approval does. A quotation that was already waiting can still be approved by the Business Admin, or finalised by the person who prepared it. **Discount approval is separate and never changes with this switch**: a discount that needs approval blocks the quotation as before.
+
+**Bank information** is a box of its own under the totals, on every quotation:
+
+- *How the customer pays*: payment mode, payment terms and validity. A business starts with Prepaid, 100% advance payment and 1 Year. A quotation can have its own (**Use different payment details for this quotation**).
+- *The bank account*: account name, bank, branch, account number, IFSC code, account type and UPI ID, plus any other details as free text. It is the same on all quotations and only the Business Admin (or the Super Admin) changes it, in **Quotation design** or from a quotation's page with **Edit for all quotations**. Account number, IFSC code and UPI ID are checked before saving.
+
+**Terms & conditions** follow it, beside the signature. **Use ready terms** fills in a standard set to change as needed; a quotation can use its own. An approved quotation keeps the payment details, account and terms it was approved with, whatever the business changes later.
+
+Test quotations with `npm run test:quotation` in `server/` (a local MongoDB on port 27029).
 
 ## WhatsApp
 
@@ -150,6 +161,14 @@ A business sends email from LeadFlow through its own Brevo account (brevo.com). 
 
 **Templates.** Five are ready (Introduction, Quotation, Follow-up, Demo invitation, Thank you for the order). The Business Admin changes them or adds others in Settings → Email. Blanks such as `{contact}`, `{requirement}`, `{quotation}` and `{total}` fill from the lead; an email with a blank still open cannot be sent.
 
+**New lead email.** When someone adds a lead, LeadFlow sends its details by itself, in one email, to:
+
+- who created the lead, and who it is assigned to;
+- their Operational Manager (**Team** → edit the Agent → *Reports to Operational Manager*);
+- every Business Admin.
+
+The Business Admin switches each of the three on or off in **Settings → Email → New lead email**, and can see an example there. **CC** in the same place adds up to 10 more people, from the team or outside it, who get a copy of every new lead email; a team member's CC follows a change of their email and ends when they are switched off or deleted. It goes to the address each person signs in with, so that has to be a real mailbox. It has the customer, requirement, value, quote lines, follow-up and a button that opens the lead. The lead is saved first: the email never holds it up. When Brevo is busy it is tried twice more; the lead's history says who got it, or why it did not go. Brevo counts one email per person.
+
 **Logo.** Settings → Email → Logo puts the business's logo on top of every email, in one of two ways:
 
 - *The web address of the logo on the business's own website* (a PNG or JPEG). Mail apps load it from there, so it works at once and from any LeadFlow server. Keep the file on the website: emails already sent show it too. A dark logo on a clear background is hard to read in a phone's dark mode.
@@ -161,7 +180,7 @@ The round picture beside the sender's name is not part of the email: the mail se
 
 **Delivery.** Every email is kept with its lead or customer and shows whether it was delivered, opened or clicked, or why it did not arrive; an address it did not reach also gets a line in the lead's history. On a public https address (Render) LeadFlow asks Brevo by itself to report to `/api/v1/shared/email-events/…`; on your own computer it asks Brevo when someone opens the email in LeadFlow. When Brevo does not answer during sending, the email shows *Not confirmed*, and the same window never sends it twice.
 
-Test it with `npm run test:email` in `server/`: it needs a local MongoDB on port 27029, uses a stand-in for Brevo and sends nothing.
+Test it with `npm run test:email` and `npm run test:new-lead` in `server/`: they need a local MongoDB on port 27029, use a stand-in for Brevo and send nothing.
 
 ## API
 
@@ -177,7 +196,7 @@ All routes are under `/api/v1`. Every call except sign-in needs `Authorization: 
 | Leads | `GET·POST /leads`, `GET /leads/export`, `GET·PATCH·DELETE /leads/:id`, `POST /leads/:id/activities` |
 | Deleted leads (Super Admin) | `GET /deleted-leads`, `GET /deleted-leads/count`, `GET /deleted-leads/:id`, `POST /deleted-leads/restore`, `POST /deleted-leads/purge` |
 | WhatsApp | `GET·PATCH·DELETE /whatsapp`, `POST /whatsapp/connect`, `POST /whatsapp/check`, `GET /whatsapp/templates`, `PUT /whatsapp/templates/:templateId/fields`, `GET /whatsapp/team`, `POST /whatsapp/lead/:id/send` (`teamMember` sends to a Business Admin or Operational Manager); no sign-in: `GET /shared/quotations/:token` |
-| Email | `GET·PATCH·DELETE /email`, `POST /email/connect`, `POST /email/check`, `GET /email/senders`, `PUT /email/templates`, `PUT·DELETE /email/logo`, `POST /email/test`, `POST /email/lead/:id/send`, `POST /email/customer/:id/send`, `GET /email/messages/:id` (`?check=1` asks Brevo what happened), `GET /email/customer/:id`; no sign-in: `POST /shared/email-events/:business/:token`, `GET /shared/email-logo/:id.png` |
+| Email | `GET·PATCH·DELETE /email`, `POST /email/connect`, `POST /email/check`, `GET /email/senders`, `PUT /email/templates`, `PUT·DELETE /email/logo`, `POST /email/test`, `POST /email/lead/:id/send`, `POST /email/customer/:id/send`, `GET /email/messages/:id` (`?check=1` asks Brevo what happened), `GET /email/customer/:id`, `GET /email/new-lead` (an example of the new lead email); no sign-in: `POST /shared/email-events/:business/:token`, `GET /shared/email-logo/:id.png` |
 | Quotations | `GET /quotations`, `GET /quotations/summary`, `POST·PATCH /quotations/lead/:id`, `POST /quotations/lead/:id/submit·approve·changes·withdraw·revise·preview`, `GET /quotations/lead/:id/pdf`, `POST /quotations/design-preview`, `GET·PUT·DELETE /quotations/assets/:kind` |
 | Dashboards | `GET /dashboard`, `GET /dashboard/reports`, `GET /dashboard/platform` |
 

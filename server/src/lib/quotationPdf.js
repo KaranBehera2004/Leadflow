@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
+import { HEX, INK, on, readable, tint } from './colors.js';
 import { discountText, lineAmount, lineDiscount, rateMoney, round2, rupees } from './quote.js';
 import { addressLines, longDate, rupeesInWords } from './words.js';
 
@@ -13,44 +14,26 @@ import { addressLines, longDate, rupeesInWords } from './words.js';
 
 const FONTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../assets/fonts');
 const F = { regular: 'Inter', semi: 'Inter-SemiBold', bold: 'Inter-Bold' };
-const INK = '#0f172a';
 const DARK = '#1e293b'; // corporate: the header block, table head and total
 const TEXT = '#334155';
 const MUTED = '#64748b';
 const LINE = '#e2e8f0';
 const GREY = '#f1f5f9';
-const HEX = /^#[0-9a-f]{6}$/i;
-
-const channels = (hex) => [16, 8, 0].map((shift) => (parseInt(hex.slice(1), 16) >> shift) & 255);
-const toHex = (values) => `#${values.map((value) => Math.round(value).toString(16).padStart(2, '0')).join('')}`;
-/** `hex` mixed with white: amount 0.9 is a pale tint of it. Flat colour, no gradient. */
-const tint = (hex, amount) => toHex(channels(hex).map((value) => value + (255 - value) * amount));
-/** `hex` mixed with black: amount 0.4 is a deeper shade of it. */
-const shade = (hex, amount) => toHex(channels(hex).map((value) => value * (1 - amount)));
-/** How light a colour looks, 0 (black) to 1 (white). */
-function lightness(hex) {
-  const [r, g, b] = channels(hex).map((value) => {
-    const c = value / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-/** Text on a fill of this colour: white, or ink on a light colour (a yellow a business typed in). */
-const on = (hex) => (lightness(hex) > 0.35 ? INK : '#ffffff');
 
 // a: the business's colour as a fill; t: the same colour for text on white (deepened when too light).
 // header: split | block | centered | letterhead | panel. meta 'strip': the numbers in a row below.
+// bank: the "Bank information" box — filled, outlined (line), with a bar down its left (edge), or only between two rules.
 const STYLES = {
-  modern: (a, t) => ({ header: 'split', band: a, title: t, titleUpper: true, headerRule: [a, 1.4], head: a, headText: on(a), zebra: tint(a, 0.94), total: a, totalText: on(a), label: t }),
-  classic: (a, t) => ({ header: 'split', title: t, headerRule: [a, 1.4], head: GREY, headText: INK, grid: true, total: GREY, totalText: INK, label: INK }),
-  minimal: (a, t) => ({ header: 'split', title: INK, headerRule: ['#cbd5e1', 0.6], head: null, headText: MUTED, total: null, totalText: t, label: MUTED }),
-  banner: (a, t) => ({ header: 'block', block: a, blockText: on(a), band: a, titleUpper: true, head: a, headText: on(a), zebra: tint(a, 0.94), total: a, totalText: on(a), label: t }),
-  corporate: (a, t) => ({ header: 'block', block: DARK, edge: a, blockText: '#ffffff', band: DARK, titleUpper: true, head: DARK, headText: '#ffffff', zebra: '#f8fafc', total: DARK, totalText: '#ffffff', label: t }),
-  elegant: (a, t) => ({ header: 'centered', title: t, titleUpper: true, head: null, headText: t, headRules: t, total: null, totalText: t, totalDouble: true, label: t }),
-  stripe: (a, t) => ({ header: 'split', stripe: a, title: t, headerRule: [LINE, 0.8], head: tint(a, 0.86), headText: INK, total: tint(a, 0.86), totalText: INK, label: t }),
-  boxed: (a, t) => ({ header: 'split', meta: 'strip', strip: tint(a, 0.92), title: t, party: 'boxed', box: tint(a, 0.96), boxLine: tint(a, 0.8), head: tint(a, 0.88), headText: INK, headRadius: 4, total: null, totalOutline: a, totalText: t, label: t }),
-  letterhead: (a, t) => ({ header: 'letterhead', title: INK, headerRule: [a, 2.6], strip: GREY, head: GREY, headText: INK, total: null, totalText: t, label: MUTED }),
-  soft: (a, t) => ({ header: 'panel', panel: tint(a, 0.93), title: t, head: tint(a, 0.86), headText: INK, headRadius: 5, zebra: tint(a, 0.96), total: a, totalText: on(a), totalRadius: 6, label: t }),
+  modern: (a, t) => ({ header: 'split', band: a, title: t, titleUpper: true, headerRule: [a, 1.4], head: a, headText: on(a), zebra: tint(a, 0.94), total: a, totalText: on(a), label: t, bank: { fill: tint(a, 0.94) } }),
+  classic: (a, t) => ({ header: 'split', title: t, headerRule: [a, 1.4], head: GREY, headText: INK, grid: true, total: GREY, totalText: INK, label: INK, bank: { line: '#cbd5e1' } }),
+  minimal: (a, t) => ({ header: 'split', title: INK, headerRule: ['#cbd5e1', 0.6], head: null, headText: MUTED, total: null, totalText: t, label: MUTED, bank: { rules: '#cbd5e1' } }),
+  banner: (a, t) => ({ header: 'block', block: a, blockText: on(a), band: a, titleUpper: true, head: a, headText: on(a), zebra: tint(a, 0.94), total: a, totalText: on(a), label: t, bank: { fill: tint(a, 0.94) } }),
+  corporate: (a, t) => ({ header: 'block', block: DARK, edge: a, blockText: '#ffffff', band: DARK, titleUpper: true, head: DARK, headText: '#ffffff', zebra: '#f8fafc', total: DARK, totalText: '#ffffff', label: t, bank: { fill: '#f8fafc', edge: a } }),
+  elegant: (a, t) => ({ header: 'centered', title: t, titleUpper: true, head: null, headText: t, headRules: t, total: null, totalText: t, totalDouble: true, label: t, bank: { rules: t } }),
+  stripe: (a, t) => ({ header: 'split', stripe: a, title: t, headerRule: [LINE, 0.8], head: tint(a, 0.86), headText: INK, total: tint(a, 0.86), totalText: INK, label: t, bank: { fill: tint(a, 0.94) } }),
+  boxed: (a, t) => ({ header: 'split', meta: 'strip', strip: tint(a, 0.92), title: t, party: 'boxed', box: tint(a, 0.96), boxLine: tint(a, 0.8), head: tint(a, 0.88), headText: INK, headRadius: 4, total: null, totalOutline: a, totalText: t, label: t, bank: { fill: tint(a, 0.96), line: tint(a, 0.8), radius: 6 } }),
+  letterhead: (a, t) => ({ header: 'letterhead', title: INK, headerRule: [a, 2.6], strip: GREY, head: GREY, headText: INK, total: null, totalText: t, label: MUTED, bank: { fill: GREY, radius: 5 } }),
+  soft: (a, t) => ({ header: 'panel', panel: tint(a, 0.93), title: t, head: tint(a, 0.86), headText: INK, headRadius: 5, zebra: tint(a, 0.96), total: a, totalText: on(a), totalRadius: 6, label: t, bank: { fill: tint(a, 0.93), radius: 10 } }),
 };
 
 const sameState = (a, b) => Boolean(a) && Boolean(b) && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
@@ -76,8 +59,7 @@ function taxRows(content, design) {
  */
 export function renderQuotationPdf({ content, design, assets = {}, watermark = null }) {
   const accent = HEX.test(design.accent) ? design.accent : '#c2410c';
-  const accentText = lightness(accent) > 0.25 ? shade(accent, 0.45) : accent;
-  const style = (STYLES[design.template] || STYLES.modern)(accent, accentText);
+  const style = (STYLES[design.template] || STYLES.modern)(accent, readable(accent));
   const compact = design.density === 'compact';
   const base = compact ? 8.6 : 9.3;
   const small = base - 1.3;
@@ -191,25 +173,35 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
     }
     return at - top;
   };
-  // The numbers side by side across the page, each name above its value: on a tinted strip, or between hairlines.
+  // Names above their values, side by side: [[name, value]], and a width for each. Its height; dry: only measured.
+  const cells = (items, x, top, widths, { gap = 12, align = 'left' } = {}, dry = false) => {
+    const nameH = measure('X', { font: F.semi, size: small - 0.4 });
+    let at = x;
+    let valueH = 0;
+    items.forEach(([name, text], index) => {
+      const width = widths[index];
+      valueH = Math.max(valueH, measure(text, { font: F.semi, size: base, width }));
+      if (!dry) {
+        write(name.toUpperCase(), at, top, { font: F.semi, size: small - 0.4, color: MUTED, width, align, spacing: 0.6 });
+        write(text, at, top + nameH + 3, { font: F.semi, size: base, color: INK, width, align });
+      }
+      at += width + gap;
+    });
+    return nameH + 3 + valueH;
+  };
+  // The numbers side by side across the page: on a tinted strip, or between hairlines.
   const metaStrip = (top, { fill = null, align = 'left', lines = false } = {}) => {
     const inset = fill ? 12 : 0;
     const pad = fill ? 9 : 8;
     const gap = 12;
-    const colW = (CW - inset * 2 - gap * (meta.length - 1)) / meta.length;
-    const nameH = measure('X', { font: F.semi, size: small - 0.4 });
-    const valueH = Math.max(...meta.map(([, text]) => measure(text, { font: F.semi, size: base, width: colW })));
-    const height = pad * 2 + nameH + 3 + valueH;
+    const widths = meta.map(() => (CW - inset * 2 - gap * (meta.length - 1)) / meta.length);
+    const height = pad * 2 + cells(meta, 0, 0, widths, { gap }, true);
     if (fill) doc.roundedRect(L, top, CW, height, 5).fill(fill);
     if (lines) {
       rule(top, LINE, 0.6);
       rule(top + height, LINE, 0.6);
     }
-    meta.forEach(([name, text], index) => {
-      const x = L + inset + index * (colW + gap);
-      write(name.toUpperCase(), x, top + pad, { font: F.semi, size: small - 0.4, color: MUTED, width: colW, align, spacing: 0.6 });
-      write(text, x, top + pad + nameH + 3, { font: F.semi, size: base, color: INK, width: colW, align });
-    });
+    cells(meta, L + inset, top + pad, widths, { gap, align });
     return height;
   };
 
@@ -382,7 +374,6 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
   }
 
   // ---------- Lines ----------
-  const bank = design.showBank ? content.bankDetails : '';
   const columns = design.columns || {};
   const gstRate = content.quote?.gstRate ?? 18;
   if (content.items.length) {
@@ -482,7 +473,7 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
     });
     y += 10;
 
-    // ---------- Totals; the amount in words and the bank details beside them ----------
+    // ---------- Totals; the amount in words beside them ----------
     const quote = content.quote;
     const totals = [['Subtotal', quote.subtotal]];
     if (quote.oneTime > 0) totals.push(['One-time charges', quote.oneTime]);
@@ -498,18 +489,10 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
     const asideW = CW - boxW - 24;
     const words = design.showAmountInWords ? rupeesInWords(quote.total) : '';
     const wordsH = words ? measure(words, { font: F.semi, size: base, width: asideW }) + 14 : 0;
-    const bankH = bank ? 12 + measure(bank, { size: small + 0.4, width: asideW }) : 0;
-    const asideH = wordsH + (wordsH && bankH ? 10 : 0) + bankH;
-    ensure(Math.max(totals.length * lineH + totalH + 6, asideH));
-    let aside = y;
+    ensure(Math.max(totals.length * lineH + totalH + 6, wordsH));
     if (words) {
-      label('Amount in words', L, aside, asideW);
-      write(words, L, aside + 12, { font: F.semi, size: base, color: INK, width: asideW });
-      aside += wordsH + 10;
-    }
-    if (bank) {
-      label('Bank details', L, aside, asideW);
-      write(bank, L, aside + 12, { size: small + 0.4, color: TEXT, width: asideW });
+      label('Amount in words', L, y, asideW);
+      write(words, L, y + 12, { font: F.semi, size: base, color: INK, width: asideW });
     }
     let row = y;
     for (const [name, amount, less] of totals) {
@@ -528,7 +511,7 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
     } else rule(row, INK, 0.8, boxX, R);
     write('Total', boxX + 8, row + (totalH - (base + 2)) / 2 - 1, { font: F.bold, size: base + 1.5, color: style.totalText, width: boxW * 0.5 });
     write(rupees(quote.total) || '₹0', boxX + boxW * 0.3, row + (totalH - (base + 2)) / 2 - 1, { font: F.bold, size: base + 1.5, color: style.totalText, width: boxW * 0.7 - 8, align: 'right' });
-    y = Math.max(row + totalH, y + asideH) + 16;
+    y = Math.max(row + totalH, y + wordsH) + 16;
   } else {
     const text = `Estimated value: ${rupees(content.estimatedValue) || '₹0'} (before GST).`;
     ensure(measure(text) + 10);
@@ -537,23 +520,114 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
 
   // ---------- Notes, paragraph by paragraph so long ones run onto the next page ----------
   const textSize = small + 0.4;
+  // A text as typed, line by line: [{ height, draw(x, top) }]. Lines that start with "1." or "•" hang: a second
+  // row starts under their words, and the words of all of them share one edge.
+  const linesOf = (text, width) => {
+    const lines = String(text).split(/\r?\n/).map((line) => {
+      const [, mark = '', words = line] = line.match(/^\s*(\d{1,2}[.)]|[•*-])\s+(\S.*)$/) || [];
+      return { mark, words: words || ' ' };
+    });
+    doc.font(F.regular).fontSize(textSize);
+    const hang = Math.max(...lines.map(({ mark }) => (mark ? doc.widthOfString(`${mark}  `) : 0)));
+    return lines.map(({ mark, words }) => {
+      const indent = mark ? hang : 0;
+      const look = { size: textSize, color: TEXT, width: width - indent };
+      return {
+        height: measure(words, look),
+        draw: (x, top) => {
+          if (mark) write(mark, x, top, { ...look, width: hang });
+          write(words, x + indent, top, look);
+        },
+      };
+    });
+  };
+  const heightOfLines = (lines) => lines.reduce((sum, line) => sum + line.height, 0);
+  const drawLines = (lines, x, top) => lines.reduce((at, line) => { line.draw(x, at); return at + line.height; }, top) - top;
   const section = (heading, text, width = CW) => {
     if (!String(text || '').trim()) return;
-    const lines = String(text).split(/\r?\n/);
-    ensure(16 + measure(lines[0] || ' ', { size: textSize, width }));
+    const lines = linesOf(text, width);
+    ensure(16 + lines[0].height);
     label(heading, L, y, width);
     y += 12;
     for (const line of lines) {
-      const height = measure(line || ' ', { size: textSize, width });
-      ensure(height);
-      write(line || ' ', L, y, { size: textSize, color: TEXT, width });
-      y += height + 1;
+      ensure(line.height);
+      line.draw(L, y);
+      y += line.height + 1;
     }
     y += 9;
   };
   section('Notes', content.notes);
-  // Without lines there are no totals to sit beside, so the bank details come here.
-  if (!content.items.length) section('Bank details', bank);
+
+  // ---------- Bank information: how the customer pays, the account they pay into, and anything else about it ----------
+  // Versions approved before 29 Dec 2026 have only bankDetails.
+  const pays = [['Payment mode', content.payment?.mode], ['Payment terms', content.payment?.terms], ['Validity', content.payment?.validity]].filter(([, value]) => value);
+  const account = content.bank || {};
+  const accountRows = [
+    ['Account name', account.accountName], ['Bank', account.bankName], ['Account no.', account.accountNumber], ['IFSC code', account.ifsc],
+    ['Branch', account.branch], ['Account type', account.accountType], ['UPI ID', account.upi],
+  ].filter(([, value]) => value);
+  const otherDetails = String(content.bankDetails || '').trim();
+  const bankInformation = () => {
+    const look = style.bank;
+    const padX = look.rules ? 0 : 12;
+    const padY = compact ? 8 : 10;
+    const gap = 16;
+    const width = CW - padX * 2;
+    // One split for the whole box, so the validity stands over the account's second column.
+    const leftW = (width - gap) * 0.57;
+    const rightW = width - gap - leftW;
+    const payWidths = { 1: [width], 2: [leftW, rightW], 3: [(leftW - gap) * 0.36, (leftW - gap) * 0.64, rightW] }[pays.length];
+    const rows = (items, x, top, rowW, dry) => items.reduce((at, [name, text]) => {
+      const nameW = 68;
+      const height = measure(text, { font: F.semi, size: small + 0.6, width: rowW - nameW });
+      if (!dry) {
+        write(name, x, at + 0.4, { size: small, color: MUTED, width: nameW });
+        write(text, x + nameW, at, { font: F.semi, size: small + 0.6, color: INK, width: rowW - nameW });
+      }
+      return at + height + 3;
+    }, top) - top - 3;
+    const half = Math.ceil(accountRows.length / 2);
+    const parts = [
+      pays.length && ((x, top, dry) => cells(pays, x, top, payWidths, { gap }, dry)),
+      accountRows.length === 1 && ((x, top, dry) => rows(accountRows, x, top, width, dry)),
+      accountRows.length > 1 && ((x, top, dry) => Math.max(
+        rows(accountRows.slice(0, half), x, top, leftW, dry),
+        rows(accountRows.slice(half), x + leftW + gap, top, rightW, dry),
+      )),
+      otherDetails && ((x, top, dry) => (dry ? heightOfLines : drawLines)(linesOf(otherDetails, width), x, top)),
+    ].filter(Boolean);
+    if (!parts.length) return;
+    // The box stays whole on one page. Details too long for that run on under it.
+    const heightOf = (list) => list.reduce((sum, part) => sum + part(0, 0, true) + padY * 2, 0);
+    const runOn = otherDetails && 12 + heightOf(parts) > limit() - margin - 40;
+    if (runOn) parts.pop();
+    const heading = accountRows.length || otherDetails ? 'Bank information' : 'Payment information';
+    if (parts.length) {
+      const height = heightOf(parts);
+      ensure(12 + height);
+      label(heading, L, y);
+      y += 13;
+      if (look.fill || look.line) {
+        doc.lineWidth(0.7).roundedRect(L, y, CW, height, look.radius || 0);
+        if (look.fill && look.line) doc.fillAndStroke(look.fill, look.line);
+        else if (look.fill) doc.fill(look.fill);
+        else doc.stroke(look.line);
+      }
+      if (look.edge) doc.rect(L, y, 3, height).fill(look.edge);
+      if (look.rules) {
+        rule(y, look.rules, 0.8);
+        rule(y + height, look.rules, 0.8);
+      }
+      let at = y;
+      parts.forEach((part, index) => {
+        if (index) rule(at, look.line || '#d8dee7', 0.6, L + padX, R - padX);
+        at += part(L + padX, at + padY) + padY * 2;
+      });
+      y += height + 14;
+    }
+    if (runOn) section(parts.length ? 'Other payment details' : heading, otherDetails);
+  };
+  if (design.showBank) bankInformation();
 
   // ---------- Terms and the closing line on the left, the signature on the right ----------
   const terms = design.showTerms ? content.terms : '';
@@ -561,7 +635,8 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
   const signX = R - signW;
   const termsW = CW - signW - 24;
   const signH = design.showSignature ? 88 : 0;
-  const termsH = terms ? 12 + measure(terms, { size: textSize, width: termsW }) + 10 : 0;
+  const termsLines = terms ? linesOf(terms, termsW) : [];
+  const termsH = terms ? 12 + heightOfLines(termsLines) + 10 : 0;
   const closingH = design.closing ? measure(design.closing, { width: termsW }) + 4 : 0;
   const signature = () => {
     const top = y;
@@ -593,7 +668,7 @@ export function renderQuotationPdf({ content, design, assets = {}, watermark = n
     const top = y;
     if (terms) {
       label('Terms & conditions', L, top, termsW);
-      write(terms, L, top + 12, { size: textSize, color: TEXT, width: termsW });
+      drawLines(termsLines, L, top + 12);
     }
     if (design.closing) write(design.closing, L, top + termsH, { color: INK, width: termsW });
     if (signH) signature();

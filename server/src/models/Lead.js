@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { ACTIVITY_TYPES, PRIORITIES, QUOTATION_STATUSES } from '../config/defaults.js';
+import { PAYMENT_LENGTHS, textFields } from '../lib/payment.js';
 import { DISCOUNT_KINDS } from '../lib/quote.js';
 
 // A rate included in a catalog plan (wallet, per-message, per-minute…) as quoted: the value agreed
@@ -77,8 +78,16 @@ const quotationVersionSchema = new mongoose.Schema({
   content: { type: mongoose.Schema.Types.Mixed, required: true },
 }, { _id: false });
 
-// Lead JSON lists the versions without their content (the PDF route reads it).
-quotationVersionSchema.set('toJSON', { transform: (doc, ret) => { delete ret.content; return ret; } });
+// Lead JSON lists the versions without their content (the PDF route reads it), except what each says about
+// paying and its terms: the screens show those as approved, also after the business changes its own.
+quotationVersionSchema.set('toJSON', {
+  transform: (doc, ret) => {
+    const { content, ...version } = ret;
+    if (!content) return version;
+    const { payment, bank, bankDetails, terms } = content;
+    return { ...version, says: { payment, bank, bankDetails, terms } };
+  },
+});
 
 const quotationSchema = new mongoose.Schema({
   number: { type: Number, required: true },
@@ -92,6 +101,9 @@ const quotationSchema = new mongoose.Schema({
   // Off: the business's standard terms & conditions.
   customTerms: { type: Boolean, default: false },
   terms: { type: String, trim: true, maxlength: 4000, default: '' },
+  // Off: the business's standard payment lines (Bank information). The account is always the business's.
+  customPayment: { type: Boolean, default: false },
+  payment: textFields(PAYMENT_LENGTHS),
   validityDays: { type: Number, min: 1, max: 365, default: 15 },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
