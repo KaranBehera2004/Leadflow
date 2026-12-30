@@ -255,7 +255,10 @@ test('Wrong input is refused before Brevo is asked', async () => {
   await wrong({ files: Array.from({ length: 6 }, () => ({ name: 'a.pdf', data: 'AAAA' })) }, /up to 5 files/);
   await wrong({ files: [{ name: 'big.pdf', data: Buffer.alloc(4 * 1024 * 1024 + 3).toString('base64') }] }, /larger than 4 MB/);
   await wrong({ files: ['a', 'b', 'c'].map((name) => ({ name: `${name}.pdf`, data: Buffer.alloc(3.6 * 1024 * 1024).toString('base64') })) }, /together/);
-  await wrong({ quotation: true }, /approved quotation/);
+  await wrong({ quotation: true }, /Finalise the quotation before you send it/);
+  await Business.updateOne({ _id: business._id }, { $set: { 'quotationSettings.approval': 'agents' } });
+  await wrong({ quotation: true }, /Only an approved quotation can be sent/);
+  await Business.updateOne({ _id: business._id }, { $set: { 'quotationSettings.approval': 'none' } });
   assert.equal(sends().length, 0);
   const huge = await send({ files: [{ name: 'a.pdf', data: 'A'.repeat(16 * 1024 * 1024) }] });
   assert.equal(huge.status, 413);

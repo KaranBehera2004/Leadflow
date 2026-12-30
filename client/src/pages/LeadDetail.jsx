@@ -10,7 +10,7 @@ import {
 } from '../lib/format';
 import { emailReady } from '../lib/email';
 import { PRIORITIES } from '../lib/meta';
-import { QUOTATION_STATUS, quotationNumber } from '../lib/quotation';
+import { afterNewLines, approvalOff, quotationNumber, statusOf } from '../lib/quotation';
 import { navigate } from '../lib/router';
 import { ActivityComposer, FollowUpPicker, Timeline } from '../components/Activity';
 import { CatalogBrowser } from '../components/Catalog';
@@ -64,7 +64,7 @@ function QuotationCard({ lead, canEdit, compact = false, onWhatsApp, onEmail }) 
       </div>
     );
   }
-  const status = QUOTATION_STATUS[quotation.status];
+  const status = statusOf(quotation);
   const download = async () => {
     setBusy(true);
     try { await api.quotations.download(lead._id); } catch (err) { toast(err.message, 'error'); } finally { setBusy(false); }
@@ -77,7 +77,7 @@ function QuotationCard({ lead, canEdit, compact = false, onWhatsApp, onEmail }) 
         <small>
           {quotation.status === 'changes' && quotation.reviewNote ? `“${quotation.reviewNote}”`
             : quotation.status === 'pending' ? `Sent ${relative(quotation.submittedAt)} by ${personName(quotation.submittedBy) || 'the team'}`
-              : quotation.status === 'approved' ? `Approved ${relative(quotation.reviewedAt)}${quotation.reviewedBy ? ` by ${personName(quotation.reviewedBy)}` : ''}`
+              : quotation.status === 'approved' ? `${status.label} ${relative(quotation.reviewedAt)}${quotation.reviewedBy ? ` by ${personName(quotation.reviewedBy)}` : ''}`
                 : `Draft, last changed ${relative(quotation.updatedAt)}`}
         </small>
       </div>
@@ -122,6 +122,8 @@ const STAGE_DONE = {
   approval_pending: 'The quotation was sent for approval.',
   approval_received: 'The quotation was approved.',
 };
+// With quotation approval switched off, nobody waits for one.
+const DONE_WITHOUT_APPROVAL = { ...STAGE_DONE, approval_received: 'The quotation was finalised.' };
 
 /**
  * Moving a lead to another stage (the stage rail, Mark won, or the board). Forward: the person ticks
@@ -130,6 +132,7 @@ const STAGE_DONE = {
  * onMove(body) saves and resolves true when it worked.
  */
 export function StageMoveModal({ stages, lead, target, onClose, onMove }) {
+  const off = approvalOff(useApp().business);
   const current = stages.findIndex((stage) => stage.key === lead.stage);
   const to = stages.findIndex((stage) => stage.key === target.key);
   const forward = to > current;
@@ -157,6 +160,11 @@ export function StageMoveModal({ stages, lead, target, onClose, onMove }) {
     if (ok) onClose();
   };
 
+  const doneText = (stage, index) => {
+    const isCurrent = index === 0 && stage.key === lead.stage;
+    if (off && stage.key === 'approval_pending') return `${isCurrent ? 'The current stage' : 'Skipped on the way'} · Not needed while quotation approval is off, so just tick it`;
+    return [isCurrent ? 'The current stage' : 'Skipped on the way: tick it only if it was done', (off ? DONE_WITHOUT_APPROVAL : STAGE_DONE)[stage.key]].filter(Boolean).join(' · ');
+  };
   const title = target.isWon ? 'Close the order?' : forward ? `Move to ${target.name}?` : `Move back to ${target.name}?`;
   const action = target.isWon ? 'Yes, close the order' : forward ? `Yes, move to ${target.name}` : `Move back to ${target.name}`;
   return (
@@ -181,7 +189,7 @@ export function StageMoveModal({ stages, lead, target, onClose, onMove }) {
               <span className="stage-check-box" aria-hidden="true"><Check size={13} strokeWidth={3} /></span>
               <span className="stage-check-text">
                 <strong>{stage.name} is done</strong>
-                <small>{[index === 0 && stage.key === lead.stage ? 'The current stage' : 'Skipped on the way: tick it only if it was done', STAGE_DONE[stage.key]].filter(Boolean).join(' · ')}</small>
+                <small>{doneText(stage, index)}</small>
               </span>
             </label>
           ))}
@@ -419,7 +427,7 @@ function QuotePanel({ lead, canEdit, onSave, onWhatsApp, onEmail }) {
       <div className="quote-panel">
         {['pending', 'approved'].includes(lead.quotation?.status) && (
           <Notice tone="warning" title="Saving new lines sends the quotation back to draft">
-            {lead.quotation.status === 'approved' ? 'It then needs approval again as its next revision; the approved one stays downloadable.' : 'It is waiting for approval and will need to be sent again.'}
+            {afterNewLines(lead.quotation, permissions.quotationNeedsApproval)}
           </Notice>
         )}
         <QuoteEditor items={draft} onChange={setDraft} gstRate={gstRate} canEditPrices={permissions.canEditPrices}
@@ -463,7 +471,7 @@ function QuotePanel({ lead, canEdit, onSave, onWhatsApp, onEmail }) {
 }
 
 export default function LeadDetail({ id, onClose, onChanged }) {
-  const { business, permissions, user } = useApp();
+  const { business, permissions, user, noteApproval } = useApp();
   const toast = useToast();
   const [lead, setLead] = useState(null);
   const [canEdit, setCanEdit] = useState(false);
@@ -481,10 +489,21 @@ export default function LeadDetail({ id, onClose, onChanged }) {
     setLead(null);
     setError('');
     api.leads.get(id)
-      .then((result) => { if (!cancelled) { setLead(result.lead); setCanEdit(result.canEdit); } })
+      .then((result) => { if (!cancelled) { setLead(result.lead); setCanEdit(result.canEdit); noteApproval(result.approval); } })
       .catch((err) => { if (!cancelled) setError(err.message); });
     return () => { cancelled = true; };
-  }, [id]);
+  }, [id, noteApproval]);
+
+  // LeadFlow emails the team about a new lead after it is saved (server lib/leadEmail.js). The line about it is
+  // fetched a moment later; a lead that changed here in the meantime is left as it is.
+  const isNew = Boolean(lead) && emailReady(business, permissions) && Date.now() - new Date(lead.createdAt).getTime() < 30000 && !lead.activities.some((item) => item.type === 'email');
+  useEffect(() => {
+    if (!isNew) return undefined;
+    let live = true;
+    const look = () => api.leads.get(id).then((result) => { if (live) setLead((shown) => (shown?.updatedAt === result.lead.updatedAt ? result.lead : shown)); }).catch(() => {});
+    const timers = [2500, 9000].map((pause) => setTimeout(look, pause));
+    return () => { live = false; timers.forEach(clearTimeout); };
+  }, [isNew, id]);
 
   useEffect(() => {
     if (permissions.canAssign) api.users.list().then((result) => setMembers(result.users.filter((member) => member.isActive !== false))).catch(() => {});
@@ -553,7 +572,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
         <div className="ld-head-actions">
           {(lead.quotation || (lead.items?.length > 0 && canEdit)) && (business.features.catalog || permissions.role === 'super_admin') && (
             <Button variant="secondary" size="sm" icon={FileText} disabled={discountBlocked(lead)} title={discountBlocked(lead) ? 'Discount approval is required first' : undefined} onClick={() => openQuotation(lead._id)}>
-              {lead.quotation ? `${quotationNumber(business, lead.quotation)} · ${QUOTATION_STATUS[lead.quotation.status].short || QUOTATION_STATUS[lead.quotation.status].label}` : 'Create quotation'}
+              {lead.quotation ? `${quotationNumber(business, lead.quotation)} · ${statusOf(lead.quotation).short || statusOf(lead.quotation).label}` : 'Create quotation'}
             </Button>
           )}
           {canWhatsApp && <Button variant="secondary" size="sm" icon={MessageCircle} onClick={() => setDialog('whatsapp')}>WhatsApp</Button>}

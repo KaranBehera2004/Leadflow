@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../lib/api';
 import { useApp, useToast } from '../lib/context';
 import { inr } from '../lib/format';
+import { afterNewLines } from '../lib/quotation';
 import { CatalogBrowser } from './Catalog';
 import { QuoteEditor, customLine, discountDraft, discountPayload, itemsPayload, quoteFor } from './QuoteEditor';
 import { Button, Modal, Notice, Spinner } from './ui';
@@ -65,10 +66,8 @@ export default function QuoteLinesModal({ lead, onClose, onSaved }) {
         </>
       )}>
       {locked && (
-        <Notice tone="warning" title="This sends the quotation back to draft">
-          {lead.quotation.status === 'approved'
-            ? 'Changing the lines of an approved quotation starts its next revision, which needs approval again. The approved one stays downloadable.'
-            : 'It is waiting for approval. Changing the lines takes it back to draft, to be sent again.'}
+        <Notice tone="warning" title="Saving new lines sends the quotation back to draft">
+          {afterNewLines(lead.quotation, permissions.quotationNeedsApproval)}
         </Notice>
       )}
       <QuoteEditor items={draft} onChange={setDraft} gstRate={gstRate} canEditPrices={permissions.canEditPrices}

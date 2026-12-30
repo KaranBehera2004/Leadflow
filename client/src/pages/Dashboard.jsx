@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { useApp } from '../lib/context';
 import { count, customerName, followUpState, followUpText, greeting, inr, inrCompact, leadNo, personName, relative } from '../lib/format';
 import { ROLE_LABELS } from '../lib/meta';
+import { approvalOff } from '../lib/quotation';
 import { BarList, ChartCard, ChartLegend, GroupedColumns } from '../components/Charts';
 import { Avatar, Button, Card, EmptyState, Notice, PageHeader, Segmented, Spinner, StagePill, cx } from '../components/ui';
 import WhatsAppCall from '../components/WhatsAppCall';
@@ -181,6 +182,7 @@ export default function Dashboard() {
   const m = data.metrics;
   const q = m.quotations;
   const approver = Boolean(permissions?.canApproveQuotations);
+  const noApproval = approvalOff(business);
   const openStages = business.pipelineStages.filter((stage) => !stage.isWon && !stage.isLost);
   const stageRows = openStages.map((stage) => {
     const row = data.byStage.find((item) => item.stage === stage.key) || { count: 0, value: 0 };
@@ -192,9 +194,9 @@ export default function Dashboard() {
   ];
   const trendEmpty = trend.every((item) => !item.values[0] && !item.values[1]);
   const attention = [
-    features.catalog && { key: 'pending', icon: FileClock, label: approver ? 'Quotations to approve' : 'Quotations waiting for approval', count: q.pending, href: '#/quotations', tone: approver ? 'warn' : '' },
-    features.catalog && { key: 'changes', icon: FilePenLine, label: 'Quotations sent back for changes', count: q.changes, href: '#/quotations', tone: 'warn' },
-    features.catalog && { key: 'approved', icon: FileCheck2, label: 'Approved quotations, ready to send', count: q.approved, href: '#/quotations', tone: 'good' },
+    features.catalog && (!noApproval || q.pending > 0) && { key: 'pending', icon: FileClock, label: approver ? 'Quotations to approve' : 'Quotations waiting for approval', count: q.pending, href: '#/quotations', tone: approver ? 'warn' : '' },
+    features.catalog && (!noApproval || q.changes > 0) && { key: 'changes', icon: FilePenLine, label: 'Quotations sent back for changes', count: q.changes, href: '#/quotations', tone: 'warn' },
+    features.catalog && { key: 'approved', icon: FileCheck2, label: `${noApproval ? 'Finalised' : 'Approved'} quotations, ready to send`, count: q.approved, href: '#/quotations', tone: 'good' },
     { key: 'discounts', icon: Tag, label: 'Discount requests pending', count: m.discountsPending, href: '#/discounts', tone: 'warn' },
     features.followUps && { key: 'overdue', icon: AlarmClock, label: 'Follow-ups overdue', count: m.overdue, href: '#/followups', tone: 'bad' },
     features.followUps && { key: 'today', icon: CalendarClock, label: 'Follow-ups due today', count: m.dueToday, href: '#/followups', tone: 'warn' },

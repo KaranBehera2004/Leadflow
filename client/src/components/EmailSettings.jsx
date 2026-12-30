@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
-  AlertTriangle, AtSign, FileText, ImageUp, KeyRound, LayoutTemplate, Mail, Pencil, Plus, RefreshCw, RotateCcw, Send, Star, Trash2, Unplug,
+  AlertTriangle, AtSign, Eye, FileText, ImageUp, KeyRound, LayoutTemplate, Mail, Pencil, Plus, RefreshCw, RotateCcw, Send, Star, Trash2, Unplug, X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useConfirm, useToast } from '../lib/context';
-import { BLANKS, emailStatus, isFreeMail, readAddresses, showSender } from '../lib/email';
-import { dateLong } from '../lib/format';
+import { BLANKS, MAX_NEW_LEAD_CC, emailStatus, isFreeMail, readAddresses, showSender } from '../lib/email';
+import { dateLong, namesText } from '../lib/format';
 import { LOGO_TYPES, logoAt, logoFrom } from '../lib/logo';
-import { EmailStatusBadge } from './EmailView';
+import { approvalOff } from '../lib/quotation';
+import { EmailFrame, EmailStatusBadge } from './EmailView';
 import { Badge, Button, Card, EmptyState, IconButton, Input, Modal, Notice, Segmented, Select, Spinner, TextArea, Toggle } from './ui';
 
 // Settings → Email: the business connects its own Brevo account, chooses the addresses its emails come
-// from and the logo on top of them, sends a test, and writes the team's templates (server routes/email.js).
+// from, the logo on top of them and who hears about a new lead, sends a test, and writes the team's
+// templates (server routes/email.js).
 
 const API_KEY = /^xkeysib-[\w-]{20,300}$/;
 const MAX_SENDERS = 10;
@@ -53,6 +55,105 @@ function KeyForm({ firstTime, business, busy, error, onConnect, onCancel }) {
         <Button type="submit" icon={Mail} loading={busy} disabled={!ready}>{firstTime ? 'Connect' : 'Use this key'}</Button>
       </div>
     </form>
+  );
+}
+
+// The people in CC of the new lead email. Each is saved as soon as it is added: with Enter, a comma, Add, by leaving
+// the box, or by picking someone of the team from the list the box suggests. onSave(list) is true when it worked.
+function CcPeople({ saved, team, onSave }) {
+  const [list, setList] = useState(saved);
+  const [text, setText] = useState('');
+  const [problem, setProblem] = useState('');
+  const box = useRef(null);
+  const stored = useRef(saved);
+  stored.current = saved;
+  const last = useRef(Promise.resolve());
+  const id = useId();
+  const nameOf = (address) => team.find((person) => person.email === address)?.name;
+
+  // Shown at once and saved one after the other, so adding several quickly loses none. Back to what is saved if it fails.
+  const store = (next, message) => {
+    setList(next);
+    last.current = last.current.then(async () => { if (!(await onSave(next, message))) setList(stored.current); });
+  };
+  const add = (typed) => {
+    const { list: found, wrong } = readAddresses(typed);
+    if (!found.length) return;
+    const next = [...new Set([...list, ...found])];
+    if (wrong) setProblem(`“${wrong}” is not an email address.`);
+    else if (next.length > MAX_NEW_LEAD_CC) setProblem(`You can add up to ${MAX_NEW_LEAD_CC} people.`);
+    else {
+      setText('');
+      setProblem('');
+      if (next.length > list.length) store(next, 'Added to CC');
+    }
+  };
+  const type = (event) => {
+    const { value } = event.target;
+    setText(value);
+    setProblem('');
+    const { list: found, wrong } = readAddresses(value);
+    // Picked from the suggestions: browsers mark that differently from typing.
+    const picked = [undefined, '', 'insertReplacementText'].includes(event.nativeEvent.inputType) && team.some((person) => person.email === value.trim().toLowerCase());
+    if (found.length && !wrong && (picked || found.length > 1 || /[\s,;]$/.test(value))) add(value);
+  };
+  return (
+    <div className="field em-cc">
+      <label className="field-label" htmlFor={id}>CC</label>
+      <div className="list-add">
+        <div className="chips-input" onClick={(event) => { if (event.target === event.currentTarget) box.current?.focus(); }}>
+          {list.map((address) => (
+            <span className="chip" key={address} title={address}>
+              <span>{nameOf(address) ? `${nameOf(address)} (${address})` : address}</span>
+              <button type="button" aria-label={`Remove ${address} from CC`} onClick={() => { store(list.filter((item) => item !== address), 'Removed from CC'); box.current?.focus(); }}><X size={12} /></button>
+            </span>
+          ))}
+          <input ref={box} id={id} type="text" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} list={`${id}-team`} value={text}
+            placeholder={list.length ? 'Add another address' : 'name@company.com'} onChange={type} onBlur={() => add(text)}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add(text); } }} />
+        </div>
+        <Button variant="secondary" icon={Plus} onClick={() => { add(text); box.current?.focus(); }}>Add</Button>
+      </div>
+      <datalist id={`${id}-team`}>
+        {team.filter((person) => !list.includes(person.email)).map((person) => <option key={person.email} value={person.email}>{[person.name, person.role].filter(Boolean).join(' · ')}</option>)}
+      </datalist>
+      {problem ? <p className="field-error" role="alert">{problem}</p> : <p className="field-hint">These people get a copy of every new lead, too. They can be outside your team. Add up to {MAX_NEW_LEAD_CC}.</p>}
+    </div>
+  );
+}
+
+// The email LeadFlow sends by itself when someone adds a lead (server lib/leadEmail.js): who gets it, and how it looks.
+function NewLeadCard({ email, run, busy }) {
+  const toast = useToast();
+  const [example, setExample] = useState(null);
+  const [opening, setOpening] = useState(false);
+  const { newLead, newLeadCc = [], newLeadTeam: { admins, withoutManager, people = [] } } = email;
+  const choice = (key) => ({ disabled: busy, checked: newLead[key], onChange: (value) => run('newLead', () => api.email.update({ newLead: { [key]: value } }), 'Saved') });
+  const show = async () => {
+    setOpening(true);
+    try { setExample((await api.email.newLeadExample()).example); } catch (err) { toast(err.message, 'error'); } finally { setOpening(false); }
+  };
+  return (
+    <Card className="em-card" title="New lead email" subtitle="When someone adds a lead, LeadFlow emails all its details to these people at once, by itself."
+      actions={<Button size="sm" variant="secondary" icon={Eye} loading={opening} onClick={show}>See the email</Button>}>
+      <div className="em-choices">
+        <Toggle {...choice('agent')} label="The Agent" description="Who added the lead, and who it is assigned to." />
+        <Toggle {...choice('manager')} label="Their Operational Manager" description="The manager the Agent reports to in Team." />
+        <Toggle {...choice('admins')} label="Business Admins" description={namesText(admins) || 'Nobody has this role yet. Add one in Team.'} />
+      </div>
+      <CcPeople saved={newLeadCc} team={people} onSave={(list, message) => run('newLead', () => api.email.update({ newLeadCc: list }), message)} />
+      {newLead.manager && withoutManager.length > 0 && (
+        <Notice tone="warning" icon={AlertTriangle} title={`No Operational Manager for ${namesText(withoutManager)}`}>Open Team, edit the Agent and choose one. Until then nobody gets the manager’s email for their leads.</Notice>
+      )}
+      <p className="field-hint">Your team gets it at the email they sign in with, so that must be a mailbox they read. Brevo counts one email for each person, also in CC.</p>
+      {example && (
+        <Modal size="lg" className="em-view" title={example.subject} onClose={() => setExample(null)} footer={<Button onClick={() => setExample(null)}>Close</Button>}
+          subtitle={[example.to.length && `To ${example.to.join(', ')}`, example.cc.length && `Copy to ${example.cc.join(', ')}`].filter(Boolean).join(' · ') || 'Nobody gets it now: every switch is off, and nobody is in CC.'}>
+          <Notice icon={Eye}>{example.number ? `An example with your newest lead, ${example.number}.` : 'An example with a made-up lead.'} Nothing was sent.</Notice>
+          <EmailFrame html={example.html} />
+        </Modal>
+      )}
+    </Card>
   );
 }
 
@@ -270,6 +371,7 @@ function RepliesCard({ email, run, busy }) {
 }
 
 function TemplateModal({ template, busy, onClose, onSave }) {
+  const { business } = useApp();
   const [form, setForm] = useState(template);
   // The box last written in, so a blank goes where the cursor was.
   const box = useRef(null);
@@ -293,7 +395,7 @@ function TemplateModal({ template, busy, onClose, onSave }) {
       <div className="em-chips"><span>Add a blank that fills from the lead:</span>
         {BLANKS.map((blank) => <button key={blank.key} type="button" title={`{${blank.key}}`} onClick={() => insert(blank.key)}>{blank.label}</button>)}
       </div>
-      <Toggle compact checked={form.quotation} onChange={(quotation) => setForm({ ...form, quotation })} label="Attach the quotation PDF" description="The template can then be used only on leads with an approved quotation." />
+      <Toggle compact checked={form.quotation} onChange={(quotation) => setForm({ ...form, quotation })} label="Attach the quotation PDF" description={`The template can then be used only on leads with ${approvalOff(business) ? 'a finalised' : 'an approved'} quotation.`} />
     </Modal>
   );
 }
@@ -386,12 +488,13 @@ export default function EmailSettings({ business }) {
   const forget = () => setFailed({ name: '', message: '' });
   if (!email.connected) {
     return (
-      <Card title="Connect email" subtitle="Send emails and approved quotations to customers from your own address, through your Brevo account.">
+      <Card title="Connect email" subtitle="Send emails and quotations to customers from your own address, through your Brevo account.">
         <ol className="steps">
           <li>In Brevo, open <strong>Senders</strong> and add the address your emails come from. Its domain must show <strong>Authenticated</strong>.</li>
           <li>Open <strong>SMTP &amp; API → API keys &amp; MCP</strong> and generate an API key. If you choose <strong>Restricted</strong>, set Transactional email to <strong>All</strong> and Webhooks to <strong>Read/write</strong>.</li>
           <li>Copy the key (it starts with <strong>xkeysib-</strong>) and paste it here.</li>
         </ol>
+        <Notice icon={Mail} title="New leads are emailed too">Once this is connected, LeadFlow emails every new lead to its Agent, their Operational Manager and the Business Admins by itself.</Notice>
         <KeyForm firstTime business={business} busy={busy === 'connect'} error={problem('connect')} onConnect={connect} />
       </Card>
     );
@@ -426,6 +529,7 @@ export default function EmailSettings({ business }) {
           </>
         )}
       </Card>
+      <NewLeadCard email={email} run={run} busy={busy === 'newLead'} />
       <LogoCard email={email} business={business} run={run} busy={busy === 'logo'} error={problem('logo')} onOpen={forget} />
       {email.readable && <TestCard email={email} />}
       {email.readable && <SendersCard email={email} run={run} busy={busy === 'senders'} />}

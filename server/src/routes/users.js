@@ -4,6 +4,7 @@ import { protect, workspace } from '../middleware/auth.js';
 import { isManager, teamIds } from '../lib/access.js';
 import { resolveOwner } from '../lib/customers.js';
 import { badRequest, forbidden, isId, notFound, str, wrap } from '../lib/http.js';
+import { changeNewLeadCc } from '../lib/leadEmail.js';
 import { personName } from '../lib/quotation.js';
 import Customer from '../models/Customer.js';
 import Lead from '../models/Lead.js';
@@ -97,6 +98,7 @@ router.post('/', wrap(async (req, res) => {
 
 router.patch('/:id', wrap(async (req, res) => {
   const user = await manageableMember(req, 'change');
+  const { email: emailBefore, isActive: activeBefore } = user;
   const manageable = rolesManagedBy(req.user);
   const self = String(user._id) === String(req.user._id);
   const { firstName, lastName, phone, role, isActive, password } = req.body;
@@ -146,6 +148,8 @@ router.patch('/:id', wrap(async (req, res) => {
     user.password = password;
   }
   await user.save();
+  const switchedOff = activeBefore && !user.isActive;
+  if (switchedOff || user.email !== emailBefore) await changeNewLeadCc(req.business, emailBefore, switchedOff ? '' : user.email);
   return res.json({ user });
 }));
 
@@ -208,6 +212,7 @@ router.delete('/:id', wrap(async (req, res) => {
     deletedAt: now, deletedBy: req.user._id, deletedEmail: user.email, email: `deleted.${user._id}@removed.invalid`, isActive: false,
   });
   await user.save();
+  await changeNewLeadCc(req.business, user.deletedEmail);
   return res.json({ moved: { leads: leads.modifiedCount, customers: customers.modifiedCount, agents }, to: taker ? personName(taker) : '' });
 }));
 

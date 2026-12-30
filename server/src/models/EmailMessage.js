@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { EMAIL_REPLY_TO, EMAIL_STATUSES } from '../config/defaults.js';
 
-// One email sent from LeadFlow (routes/email.js): what it said, who got it, and what Brevo reported about
+// One email sent from LeadFlow (lib/sendEmail.js): what it said, who got it, and what Brevo reported about
 // it afterwards. It is the only copy the team has, because it never passes through anyone's own mailbox.
 // Attached files are not kept, only their names and sizes.
 
@@ -31,6 +31,8 @@ const attachmentSchema = new mongoose.Schema({
 
 const emailMessageSchema = new mongoose.Schema({
   business: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', required: true },
+  // What LeadFlow sent by itself: the email to the team about a new lead (lib/leadEmail.js). '' for one a person sent.
+  kind: { type: String, enum: ['', 'new_lead'], default: '' },
   // From a lead, from a customer, or a test from Settings → Email (neither).
   lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', default: null },
   customer: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null },
@@ -42,6 +44,7 @@ const emailMessageSchema = new mongoose.Schema({
   recipients: { type: [recipientSchema], default: [] },
   subject: { type: String, required: true, trim: true, maxlength: 200 },
   text: { type: String, required: true, maxlength: 20000 },
+  html: { type: Buffer, default: null }, // how it looked, when it is more than plain text: compressed
   footer: { type: String, maxlength: 500, default: '' },
   logo: { type: mongoose.Schema.Types.ObjectId, ref: 'EmailLogo', default: null }, // the one on top of it
   attachments: { type: [attachmentSchema], default: [] },

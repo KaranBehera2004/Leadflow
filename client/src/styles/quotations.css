@@ -111,9 +111,31 @@
 .qs-save.error { color: var(--bad); }
 .qs-fields { min-width: 0; margin-inline: 0; margin-bottom: 0; padding: 0; border: 0; display: grid; gap: 14px; }
 .qs-field-group { display: grid; gap: 8px; }
+.qs-fields > .toggle-row.compact,
 .qs-field-group > .toggle-row.compact,
 .toggle-grid > .toggle-row.compact { justify-self: start; }
 .qs-standard { margin: 0; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: var(--radius); background: var(--surface-2); color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+
+/* Bank information and terms: a field, with ready answers under it. */
+.bi-fields { display: grid; gap: 16px; }
+.bi-field { min-width: 0; display: grid; gap: 7px; align-content: start; }
+.bi-field > .btn { justify-self: start; }
+.bi-field > .field-hint { margin: 0; }
+.bi-bank > .wide { grid-column: 1 / -1; }
+.bi-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.bi-choices button { padding: 4px 11px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 500; text-align: left; cursor: pointer; }
+.bi-choices button:hover { border-color: var(--accent); color: var(--ink); }
+.bi-choices button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+.bi-choices button:disabled { opacity: 0.6; cursor: default; }
+/* The buttons go under the heading when there is no room beside it. */
+.bi-card > .card-head { flex-wrap: wrap; }
+.bi-card > .card-head > div:first-child { flex: 1 1 220px; }
+.bi-list { margin: 0; }
+.bi-list.in-row { display: flex; flex-wrap: wrap; gap: 12px 32px; }
+.bi-list > .wide { grid-column: 1 / -1; }
+.bi-list dd { margin-left: 0; overflow-wrap: anywhere; }
+.bi-account { padding-top: 16px; border-top: 1px solid var(--line); }
+.qd-form .card > .form-section + .form-section { margin-top: 18px; }
 
 .qs-versions { margin-inline: 0; margin-bottom: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .qs-versions li { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border: 1px solid var(--good-line); border-radius: var(--radius); background: var(--good-soft); color: var(--good); }
@@ -144,6 +166,24 @@
 .qcard-text small { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 .qcard-actions { display: flex; gap: 6px; }
 
+/* ---------- The switch for quotation approval ---------- */
+.qa { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); }
+.quotations-page > .qa { margin-bottom: 16px; }
+.qa-icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--good-soft); color: var(--good); }
+.qa.is-off .qa-icon { background: var(--warn-soft); color: var(--warn); }
+.qa-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.qa-text strong { color: var(--ink); font-size: 14px; }
+.qa-text p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.qa-text .bi-choices { margin-top: 6px; }
+.qa-text .qa-waiting { color: var(--warn-ink); font-weight: 500; }
+.qa-switch { flex: none; display: flex; align-items: center; gap: 9px; margin: -4px -8px 0 0; padding: 10px 8px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.qa-switch:disabled { opacity: 0.7; cursor: default; }
+@media (max-width: 560px) {
+  .qa { flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .qa-text { order: 1; flex: 1 0 100%; }
+  .qa-switch { margin: 0 -8px 0 0; }
+}
+
 /* ---------- The list ---------- */
 .quotations-page .toolbar .search-box { flex: 1; min-width: 220px; max-width: 360px; margin-left: auto; }
 .quotations-table .cust-cell small { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -167,7 +207,7 @@
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
-.qd-savebar span { flex: 1; color: var(--ink); font-size: 13px; font-weight: 600; }
+.qd-savebar > span { flex: 1; color: var(--ink); font-size: 13px; font-weight: 600; }
 
 .tpl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .tpl-card { position: relative; display: grid; gap: 3px; padding: 10px; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; cursor: pointer; transition: border-color 0.12s, box-shadow 0.12s; }
@@ -266,15 +306,6 @@
 .asset-text strong { color: var(--ink); font-size: 13.5px; }
 .asset-text small { color: var(--muted); font-size: 12px; }
 .asset-text .row-gap { margin-top: 4px; }
-
-.choice-cards { display: grid; gap: 8px; }
-.choice-card { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; cursor: pointer; transition: border-color 0.12s, background 0.12s; }
-.choice-card:hover { border-color: var(--line-strong); }
-.choice-card.active { border-color: var(--accent); background: var(--accent-soft); }
-.choice-card strong { display: block; color: var(--ink); font-size: 13.5px; }
-.choice-card small { color: var(--muted); font-size: 12px; }
-.choice-dot { width: 16px; height: 16px; flex: none; margin-top: 2px; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--surface); }
-.choice-card.active .choice-dot { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
 
 /* Settings → Catalog & quotations: the way to the design page. */
 .design-link { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius); color: var(--accent-strong); }

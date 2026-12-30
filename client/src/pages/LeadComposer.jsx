@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useConfirm, useToast } from '../lib/context';
-import { customerName, fromInput, inr, personName, quickDate } from '../lib/format';
+import { customerName, fromInput, inr, namesText, personName, quickDate } from '../lib/format';
 import { PRIORITIES, productIcon } from '../lib/meta';
 import { navigate } from '../lib/router';
 import { FollowUpPicker } from '../components/Activity';
@@ -211,8 +211,9 @@ export default function LeadComposer({ type: initialType, customer: initialCusto
         ...(type === 'other' && !items.length ? { value: Number(estimate) || 0 } : {}),
         ...(mode === 'existing' ? { customerId: existing._id } : { customer: customerPayload(customer) }),
       };
-      const { lead } = await api.leads.create(body);
+      const { lead, emailing = [] } = await api.leads.create(body);
       toast(lead.discountApproval?.status === 'pending' ? 'Lead created. Discount sent for approval; quotation is blocked until approval.' : `Lead created — ${lead.title}`);
+      if (emailing.length) toast(`Its details are being emailed to ${namesText(emailing)}`, 'info');
       bumpData();
       onClose();
       navigate(`/leads/${lead._id}`);

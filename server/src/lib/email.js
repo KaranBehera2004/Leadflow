@@ -2,7 +2,7 @@ import { DEFAULT_EMAIL_TEMPLATES, EMAIL_PROBLEMS, EMAIL_STATUSES } from '../conf
 import { badRequest } from './http.js';
 
 // The words and rules of an email sent from LeadFlow: its addresses, how it looks, and what Brevo's
-// reports about it mean. Brevo itself is in lib/brevo.js, the sending in routes/email.js.
+// reports about it mean. Brevo itself is in lib/brevo.js, the sending in lib/sendEmail.js.
 
 const LABEL = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?';
 const ADDRESS = new RegExp(`^[a-z0-9.!#$%&'*+/=?^_\`{|}~-]+@(?:${LABEL}\\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)$`, 'i');
@@ -19,10 +19,10 @@ export function addressList(input, label) {
 
 // ---------- How it looks ----------
 
-const escapeHtml = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const escapeHtml = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-// The text with its web links clickable; everything else shown exactly as typed.
-function withLinks(text) {
+/** The text with its web links clickable; everything else shown exactly as typed. */
+export function withLinks(text) {
   let html = '';
   let at = 0;
   for (const match of text.matchAll(/\b(?:https?:\/\/|www\.)[^\s<>"']+/gi)) {

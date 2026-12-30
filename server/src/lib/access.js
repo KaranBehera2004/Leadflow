@@ -60,12 +60,15 @@ export async function canEditCustomer(req, customer) {
   return !['agent', 'operational_manager'].includes(req.user.role) || agentReachesCustomer(req, customer);
 }
 
-/** Whether a quotation this person finalises must first be approved by the Business Admin (Quotation design → Approval). */
+/** Whether a quotation this person finalises must first be approved by the Business Admin (the switch on the Quotations page). */
 export function quotationNeedsApproval(req) {
   const { approval } = quotationSettingsOf(req.business);
   if (approval === 'none' || isOwner(req.user)) return false;
   return approval === 'all' || req.user.role === 'agent';
 }
+
+/** The approval as it is right now. It goes with a quotation, as it can be switched while someone has one open. */
+export const approvalNow = (req) => ({ needed: quotationNeedsApproval(req), off: quotationSettingsOf(req.business).approval === 'none' });
 
 export const canEditPrices = (req) => isManager(req.user) || req.business?.rules?.agentsEditPrices !== false;
 export const canExport = (req) => isSuper(req.user) || (req.business?.features?.export === true && (isManager(req.user) || rule(req, 'agentsExport')));

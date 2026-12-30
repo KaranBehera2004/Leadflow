@@ -3,12 +3,13 @@ import mongoose from 'mongoose';
 import { LOGGABLE_ACTIVITY_TYPES, PRIORITIES } from '../config/defaults.js';
 import { protect, workspace } from '../middleware/auth.js';
 import {
-  canDeleteLead, canDeleteLeads, canEditLead, canEditPrices, canExport, canSeeCustomer, canSeeLead, isManager, leadScope,
+  approvalNow, canDeleteLead, canDeleteLeads, canEditLead, canEditPrices, canExport, canSeeCustomer, canSeeLead, isManager, leadScope,
 } from '../lib/access.js';
 import { createCustomer, resolveOwner } from '../lib/customers.js';
 import {
   badRequest, cleanList, dateOrNull, dayRange, escapeRegex, forbidden, isId, notFound, num, str, wrap,
 } from '../lib/http.js';
+import { emailNewLead, newLeadPeople } from '../lib/leadEmail.js';
 import { populateLead } from '../lib/leadView.js';
 import { assertQuotationStage, requestDiscountApproval } from '../lib/discountApproval.js';
 import { numberText } from '../lib/quotation.js';
@@ -325,12 +326,13 @@ router.post('/', wrap(async (req, res) => {
     throw badRequest('Add the customer for this lead.');
   }
 
+  let lead;
   try {
     const discount = items.length && canEditPrices(req) ? quoteDiscountFrom(body.discount) : null;
     const quote = computeQuote(items, business.catalogSettings?.gstRate, discount);
     const { counters } = await Business.findByIdAndUpdate(business._id, { $inc: { 'counters.lead': 1 } }, { new: true, projection: { counters: 1 } });
     const nextFollowUpAt = dateOrNull(body.nextFollowUpAt);
-    const lead = new Lead({
+    lead = new Lead({
       business: business._id,
       number: counters.lead,
       type,
@@ -363,11 +365,14 @@ router.post('/', wrap(async (req, res) => {
     await lead.save();
     if (stage.isWon) await Customer.updateOne({ _id: customer._id }, { $set: { type: 'customer' } });
     await populateLead(lead);
-    return res.status(201).json({ lead });
   } catch (error) {
     if (createdCustomer) await Customer.deleteOne({ _id: customer._id });
     throw error;
   }
+  // The lead is saved. The team's email about it goes out after the answer, so nobody waits for it.
+  const team = await newLeadPeople(req, lead);
+  res.status(201).json({ lead, emailing: (team?.people || []).map((person) => person.name || person.email) });
+  if (team) emailNewLead(req, lead, team).catch((error) => console.error('New lead email:', error));
 }));
 
 async function loadEditable(req) {
@@ -383,7 +388,7 @@ router.get('/:id', wrap(async (req, res) => {
   const lead = await Lead.findOne({ _id: req.params.id, business: req.business._id });
   if (!lead || !canSeeLead(req, lead)) throw notFound('Lead not found.');
   await populateLead(lead);
-  return res.json({ lead, canEdit: canEditLead(req, lead) });
+  return res.json({ lead, canEdit: canEditLead(req, lead), approval: approvalNow(req) });
 }));
 
 router.patch('/:id', wrap(async (req, res) => {
@@ -490,7 +495,7 @@ router.patch('/:id', wrap(async (req, res) => {
       Object.assign(quotation, { status: 'draft', submittedBy: null, submittedAt: null, reviewedBy: null, reviewedAt: null, reviewNote: '' });
       quotation.history.push({ action: 'reset', by: req.user._id, note: body.items !== undefined ? 'The quote lines changed' : 'The discount changed', revision: quotation.revision });
       const number = numberText(quotationSettingsOf(business).numberPrefix, quotation.number, quotation.revision);
-      log('quotation', wasApproved ? `Quotation ${number} started: the quote changed after approval` : `Quotation ${number} is back in draft: the quote changed`);
+      log('quotation', wasApproved ? `Quotation ${number} started: the quote changed after the last one was final` : `Quotation ${number} is back in draft: the quote changed`);
     }
   }
   if (body.value !== undefined && !lead.items.length) lead.value = num(body.value) ?? 0;

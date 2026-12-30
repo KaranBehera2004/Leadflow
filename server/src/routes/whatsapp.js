@@ -1,13 +1,13 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { businessUnavailable, protect, requireFeature, workspace } from '../middleware/auth.js';
-import { TEMPLATE_FIELD_KEYS, WHATSAPP_TEAM_ROLES } from '../config/defaults.js';
+import { ROLE_NAMES, TEMPLATE_FIELD_KEYS, WHATSAPP_TEAM_ROLES } from '../config/defaults.js';
 import { canEditLead, canSeeCustomer, canSeeLead, isManager, isOwner } from '../lib/access.js';
 import { quotationSettingsOf } from '../lib/business.js';
 import { badRequest, forbidden, httpError, isId, notFound, str, wrap } from '../lib/http.js';
 import { PEOPLE, populateLead } from '../lib/leadView.js';
 import { assertDiscountApproved } from '../lib/discountApproval.js';
-import { pdfFileName, personName, quotationAssets } from '../lib/quotation.js';
+import { notFinalYet, pdfFileName, personName, quotationAssets } from '../lib/quotation.js';
 import { renderQuotationPdf } from '../lib/quotationPdf.js';
 import { encryptSecret } from '../lib/secrets.js';
 import { API_KEY, callKey, callKeyValid, connectionOf, quotationLinkToken, readQuotationLinkToken, whatsappCall } from '../lib/whatsapp.js';
@@ -24,7 +24,6 @@ const router = Router();
 router.use(protect, workspace, requireFeature('whatsapp'));
 const ownersOnly = (req, res, next) => (isOwner(req.user) ? next() : next(forbidden('Only the Business Admin can change the WhatsApp connection.')));
 const managersOnly = (req, res, next) => (isManager(req.user) ? next() : next(forbidden('Only the Business Admin and managers can save template fields for the team.')));
-const ROLE_NAMES = { business_admin: 'Business Admin', operational_manager: 'Operational Manager' };
 
 // What a key must be allowed to do for LeadFlow, with the words the WhatsApp app uses for it.
 const NEEDED = [['contacts:write', 'Add and update customers'], ['templates:read', 'Read templates'], ['messages:send', 'Send messages']];
@@ -257,7 +256,7 @@ router.post('/lead/:id/send', wrap(async (req, res) => {
     assertDiscountApproved(lead);
     // Only an approved quotation goes: not a draft, nor one waiting for approval or being revised.
     const version = lead.quotation?.status === 'approved' ? lead.quotation.versions?.at(-1) : null;
-    if (!version) throw badRequest('Only an approved quotation can be sent. Send it for approval first.', { code: 'QUOTATION_NOT_APPROVED' });
+    if (!version) throw badRequest(notFinalYet(req.business), { code: 'QUOTATION_NOT_APPROVED' });
     const content = version.content;
     const fileName = pdfFileName(content);
     if (templateId) {

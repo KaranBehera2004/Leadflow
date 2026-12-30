@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { QUOTATION_ASSETS, QUOTATION_STATUSES } from '../config/defaults.js';
 import { protect, requireFeature, workspace } from '../middleware/auth.js';
-import { canEditLead, canSeeLead, isOwner, leadScope, permissionsFor, quotationNeedsApproval } from '../lib/access.js';
+import { approvalNow, canEditLead, canSeeLead, isOwner, leadScope, permissionsFor } from '../lib/access.js';
 import { pickCatalogSettings, pickQuotationSettings, quotationSettingsOf, workspaceView } from '../lib/business.js';
 import { badRequest, escapeRegex, forbidden, isId, notFound, str, wrap } from '../lib/http.js';
 import { PEOPLE, populateLead } from '../lib/leadView.js';
@@ -17,7 +17,9 @@ import Lead from '../models/Lead.js';
 
 // Quotations: each lead has one, with revisions. An Agent prepares it and sends it for approval;
 // the Business Admin approves it or sends it back with a note; only an approved quotation can be
-// downloaded as a PDF (drafts preview with a DRAFT watermark). The Business Admin designs the PDF.
+// downloaded as a PDF (drafts preview with a DRAFT watermark). The Business Admin designs the PDF, and
+// can switch the approval off: then whoever prepares a quotation finalises it. A discount is approved
+// before any of this, whatever that switch says (assertDiscountApproved).
 const router = Router();
 router.use(protect, workspace, requireFeature('catalog'));
 
@@ -44,7 +46,7 @@ const activity = (req, lead, text) => lead.activities.push({ type: 'quotation', 
 
 async function respond(req, res, lead, status = 200) {
   await populateLead(lead);
-  return res.status(status).json({ lead, canEdit: canEditLead(req, lead) });
+  return res.status(status).json({ lead, canEdit: canEditLead(req, lead), approval: approvalNow(req) });
 }
 
 // The PDF answer: shown in the page (inline) or saved (attachment).
@@ -216,22 +218,27 @@ router.patch('/lead/:id', wrap(async (req, res) => {
   return respond(req, res, lead);
 }));
 
-// Send it for approval, or finalise it straight away when this person's quotations don't need one.
+// Send it for approval, or finalise it straight away when this person's quotations don't need one. Once
+// approval is switched off, that goes for one still waiting too (the Business Admin can approve it as before).
 router.post('/lead/:id/submit', wrap(async (req, res) => {
   const lead = await loadLead(req, { edit: true });
   const quotation = quotationOf(lead);
-  if (!['draft', 'changes'].includes(quotation.status)) throw badRequest('This quotation has already been sent.');
+  const { needed, off } = approvalNow(req);
+  const released = quotation.status === 'pending' && off && !isOwner(req.user);
+  if (!released && !['draft', 'changes'].includes(quotation.status)) throw badRequest('This quotation has already been sent.');
   if (!lead.items.length) throw badRequest('Add the quote lines before sending the quotation.');
   const number = numberOf(req.business, quotation);
-  if (quotationNeedsApproval(req)) {
+  if (needed) {
     Object.assign(quotation, { status: 'pending', submittedBy: req.user._id, submittedAt: new Date(), reviewedBy: null, reviewedAt: null, reviewNote: '' });
     event(req, 'submitted', quotation, req.body.note);
     activity(req, lead, `Quotation ${number} sent to the Business Admin for approval`);
     followStage(lead, req.business, 'approval_pending', req.user._id);
   } else {
+    if (released) event(req, 'withdrawn', quotation);
     Object.assign(quotation, { submittedBy: req.user._id, submittedAt: new Date() });
     await approve(req, lead, req.body.note);
-    activity(req, lead, `Quotation ${number} finalised by ${personName(req.user)}`);
+    activity(req, lead, `Quotation ${number} finalised by ${personName(req.user)}${off && !isOwner(req.user) ? ', as quotation approval is switched off' : ''}`);
+    followStage(lead, req.business, 'approval_received', req.user._id);
   }
   await lead.save();
   return respond(req, res, lead);
@@ -299,10 +306,11 @@ router.post('/lead/:id/preview', wrap(async (req, res) => {
   await lead.populate([{ path: 'customer' }, { path: 'assignedTo', select: PEOPLE }, { path: 'createdBy', select: PEOPLE }]);
   const draft = { ...quotation.toObject(), ...pickQuotationFields(req.body || {}, quotation) };
   const content = quotationContent({ lead, business: req.business, quotation: draft });
+  const { needed, off } = approvalNow(req);
   const line = {
-    pending: 'Waiting for approval · not for sending',
+    pending: off ? 'Not finalised yet · not for sending' : 'Waiting for approval · not for sending',
     changes: 'Changes requested · not for sending',
-    draft: quotationNeedsApproval(req) ? 'Not approved yet · not for sending' : 'Not finalised yet · not for sending',
+    draft: needed ? 'Not approved yet · not for sending' : 'Not finalised yet · not for sending',
   }[quotation.status];
   return sendPdf(res, await renderQuotationPdf({ content, design, assets, watermark: { word: 'DRAFT', line } }), pdfFileName(content));
 }));
@@ -313,7 +321,7 @@ router.get('/lead/:id/pdf', wrap(async (req, res) => {
   const quotation = quotationOf(lead);
   const wanted = req.query.revision !== undefined ? Number(req.query.revision) : null;
   const version = wanted === null ? quotation.versions.at(-1) : quotation.versions.find((item) => item.revision === wanted);
-  if (!version) throw forbidden('The quotation can be downloaded once it is approved.');
+  if (!version) throw forbidden(`The quotation can be downloaded once it is ${approvalNow(req).off ? 'finalised' : 'approved'}.`);
   const pdf = await renderQuotationPdf({ content: version.content, design: quotationSettingsOf(req.business), assets: await quotationAssets(req.business) });
   return sendPdf(res, pdf, pdfFileName(version.content), 'attachment');
 }));

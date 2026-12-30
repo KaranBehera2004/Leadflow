@@ -4,11 +4,12 @@ import { api } from '../lib/api';
 import { useApp, useToast } from '../lib/context';
 import { customerName, inr, personName, relative } from '../lib/format';
 import { navigate } from '../lib/router';
-import { QUOTATION_STATUS, quotationNumber } from '../lib/quotation';
+import { QUOTATION_STATUS, approvalOff, quotationNumber, statusOf } from '../lib/quotation';
+import QuotationApproval from '../components/QuotationApproval';
 import { Avatar, Badge, Button, Card, EmptyState, IconButton, PageHeader, Segmented, Spinner } from '../components/ui';
 
 // Quotations (#/quotations): every lead's quotation and where it is. The Business Admin opens on
-// the ones waiting for approval; everyone else sees their own, with the ones sent back first.
+// the ones waiting for approval, and can switch approval off and on here; everyone else sees their own.
 
 const TABS = ['pending', 'changes', 'approved', 'draft', 'all'];
 const EMPTY = {
@@ -18,26 +19,37 @@ const EMPTY = {
   draft: ['No drafts', 'Quotations being prepared show up here.'],
   all: ['No quotations yet', 'Open a lead after its demo and choose “Create quotation”.'],
 };
+const SUBTITLE = {
+  owner: 'Approve your team’s quotations, and download approved ones as a PDF.',
+  ownerOff: 'Your team’s quotations, where they are, and the final ones to download as a PDF.',
+  team: 'Your quotations, where they are, and the approved ones to download.',
+  teamOff: 'Finalise your quotations yourself, then download or send them.',
+};
 
 export default function Quotations() {
   const { business, permissions, dataVersion } = useApp();
   const toast = useToast();
   const isOwner = Boolean(permissions.canApproveQuotations);
-  const [tab, setTab] = useState(isOwner ? 'pending' : 'all');
+  const off = approvalOff(business);
+  const [tab, setTab] = useState(isOwner && !off ? 'pending' : 'all');
   const [query, setQuery] = useState('');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [downloading, setDownloading] = useState('');
+  const counts = data?.counts || {};
+  // With approval switched off nothing new waits or is sent back: those two show only while some are left.
+  const tabs = TABS.filter((key) => !off || !['pending', 'changes'].includes(key) || counts[key] > 0);
+  const view = tabs.includes(tab) ? tab : 'all';
 
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
-      api.quotations.list({ status: tab === 'all' ? undefined : tab, q: query.trim() || undefined })
+      api.quotations.list({ status: view === 'all' ? undefined : view, q: query.trim() || undefined })
         .then((result) => { if (!cancelled) { setData(result); setError(''); } })
         .catch((err) => { if (!cancelled) setError(err.message); });
     }, query ? 300 : 0);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [tab, query, dataVersion]);
+  }, [view, query, dataVersion]);
 
   const download = async (event, lead) => {
     event.stopPropagation();
@@ -45,21 +57,23 @@ export default function Quotations() {
     try { await api.quotations.download(lead._id); } catch (err) { toast(err.message, 'error'); } finally { setDownloading(''); }
   };
 
-  const counts = data?.counts || {};
-  const options = TABS.map((key) => ({
+  const options = tabs.map((key) => ({
     value: key,
-    label: key === 'all' ? 'All' : key === 'draft' ? 'Drafts' : QUOTATION_STATUS[key].short || QUOTATION_STATUS[key].label,
+    label: key === 'all' ? 'All' : key === 'draft' ? 'Drafts' : key === 'approved' && off ? 'Finalised' : QUOTATION_STATUS[key].short || QUOTATION_STATUS[key].label,
     count: counts[key] ?? undefined,
   }));
+  const empty = view === 'approved' && off ? ['No finalised quotations yet', 'Finalised quotations can be downloaded as a PDF from here.'] : EMPTY[view];
 
   return (
     <div className="quotations-page">
       <PageHeader title="Quotations"
-        subtitle={isOwner ? 'Approve your team’s quotations, and download approved ones as a PDF.' : 'Your quotations, where they are, and the approved ones to download.'}
+        subtitle={SUBTITLE[`${isOwner ? 'owner' : 'team'}${off ? 'Off' : ''}`]}
         actions={isOwner && <Button variant="secondary" icon={Palette} onClick={() => navigate('/quotation-design')}>Quotation design</Button>} />
 
+      <QuotationApproval />
+
       <div className="toolbar">
-        <Segmented options={options} value={tab} onChange={setTab} />
+        <Segmented options={options} value={view} onChange={setTab} />
         <label className="search-box">
           <Search size={16} />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search customer, subject or number" aria-label="Search quotations" />
@@ -72,7 +86,7 @@ export default function Quotations() {
         ) : !data ? (
           <Spinner />
         ) : !data.leads.length ? (
-          <EmptyState icon={FileText} title={query ? 'Nothing matches that search' : EMPTY[tab][0]} text={query ? 'Try another name or number.' : EMPTY[tab][1]} />
+          <EmptyState icon={FileText} title={query ? 'Nothing matches that search' : empty[0]} text={query ? 'Try another name or number.' : empty[1]} />
         ) : (
           <div className="table-scroll">
             <table className="data-table quotations-table">
@@ -82,7 +96,7 @@ export default function Quotations() {
               <tbody>
                 {data.leads.map((lead) => {
                   const quotation = lead.quotation;
-                  const status = QUOTATION_STATUS[quotation.status];
+                  const status = statusOf(quotation);
                   const preparer = quotation.createdBy || lead.assignedTo;
                   return (
                     <tr key={lead._id} className={`click-row is-${quotation.status}`} onClick={() => navigate(`/quote/${lead._id}`)}>

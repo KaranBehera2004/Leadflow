@@ -1,21 +1,25 @@
 import crypto from 'node:crypto';
 import express, { Router } from 'express';
 import { protect, requireFeature, workspace } from '../middleware/auth.js';
-import { EMAIL_FILE_TYPES, EMAIL_LIMITS, EMAIL_PROBLEMS, EMAIL_REPLY_TO } from '../config/defaults.js';
+import { EMAIL_FILE_TYPES, EMAIL_LIMITS, EMAIL_PROBLEMS, EMAIL_REPLY_TO, NEW_LEAD_EMAIL, ROLE_NAMES } from '../config/defaults.js';
 import { canEditCustomer, canEditLead, canSeeCustomer, canSeeLead, isOwner, leadScope } from '../lib/access.js';
-import { API_KEY, SMTP_KEY, brevoCall, checkSending, emailConnectionOf, emailEvents, sendMail } from '../lib/brevo.js';
-import { quotationSettingsOf } from '../lib/business.js';
+import { API_KEY, SMTP_KEY, brevoCall, checkSending, emailConnectionOf, emailEvents } from '../lib/brevo.js';
+import { pickBooleans, quotationSettingsOf } from '../lib/business.js';
 import { assertDiscountApproved } from '../lib/discountApproval.js';
 import {
-  addressList, automaticFooter, emailContent, emailTemplatesOf, emailView, footerOf, linkedLogo, overallStatus, rankOf, settled, stateOf, statusOfEvent,
-  uploadedLogo, validAddress,
+  addressList, automaticFooter, emailTemplatesOf, emailView, footerOf, linkedLogo, overallStatus, rankOf, settled, stateOf, statusOfEvent, uploadedLogo, validAddress,
 } from '../lib/email.js';
 import { badRequest, forbidden, httpError, isId, notFound, str, wrap } from '../lib/http.js';
+import { newLeadCc, newLeadChoice, newLeadTeam } from '../lib/leadEmail.js';
+import { leadNumber, newLeadEmail } from '../lib/leadEmailContent.js';
 import { PEOPLE, populateLead } from '../lib/leadView.js';
-import { liveAddress, publicAddress } from '../lib/publicAddress.js';
-import { pdfFileName, personName, quotationAssets } from '../lib/quotation.js';
+import { liveAddress, siteAddress } from '../lib/publicAddress.js';
+import { notFinalYet, pdfFileName, personName, quotationAssets, sampleLead } from '../lib/quotation.js';
 import { renderQuotationPdf } from '../lib/quotationPdf.js';
+import { computeQuote } from '../lib/quote.js';
 import { decryptSecret, encryptSecret, maskSecret } from '../lib/secrets.js';
+import { deliver, followDeliveries, hashOf, htmlOf, logoFor } from '../lib/sendEmail.js';
+import { joined } from '../lib/words.js';
 import Business from '../models/Business.js';
 import Customer from '../models/Customer.js';
 import EmailLogo from '../models/EmailLogo.js';
@@ -25,7 +29,8 @@ import User from '../models/User.js';
 
 // Email from LeadFlow (Settings → Email, and Send email on a lead or customer). The business connects its
 // own Brevo account with an API key; emails go from the addresses it saved here, and Brevo reports what
-// happened to each. Replies go to a normal mailbox, never to LeadFlow. See lib/brevo.js and lib/email.js.
+// happened to each. Replies go to a normal mailbox, never to LeadFlow. See lib/brevo.js, lib/email.js and
+// lib/sendEmail.js; the email about a new lead, which LeadFlow sends by itself, is in lib/leadEmail.js.
 
 const router = Router();
 router.use(protect, workspace, requireFeature('email'));
@@ -38,6 +43,18 @@ const megabytes = (bytes) => `${Math.round(bytes / 1048576)} MB`;
 // Enough for the screens to find the picture (client/src/lib/api.js logoUrl).
 const logoView = (logo) => (logo ? { id: logo._id, link: logo.link } : null);
 
+// For the New lead email card: the Business Admins by name, the Agents who have no Operational Manager yet, and
+// everyone who can be picked for CC.
+async function newLeadNames(business) {
+  const team = await User.find({ business: business._id, isActive: true }).select(`${PEOPLE} email`).sort({ firstName: 1, lastName: 1 }).lean();
+  const managers = team.filter((user) => user.role === 'operational_manager').map((user) => String(user._id));
+  return {
+    admins: team.filter((user) => user.role === 'business_admin').map(personName),
+    withoutManager: team.filter((user) => user.role === 'agent' && !managers.includes(String(user.reportsTo))).map(personName),
+    people: team.filter((user) => validAddress(user.email)).map((user) => ({ email: user.email, name: personName(user), role: ROLE_NAMES[user.role] || '' })),
+  };
+}
+
 async function settingsView(req) {
   const { business } = req;
   const logo = business.emailOptions?.logo ? await EmailLogo.findById(business.emailOptions.logo).select('link') : null;
@@ -48,6 +65,9 @@ async function settingsView(req) {
     templates: emailTemplatesOf(business),
     logo: logoView(logo),
     logoReachable: Boolean(logo?.link || await liveAddress(req)), // mail apps can load it
+    newLead: newLeadChoice(business),
+    newLeadCc: newLeadCc(business),
+    newLeadTeam: await newLeadNames(business),
   };
   const connection = business.email;
   if (!connection?.apiKey) return { connected: false, ...options };
@@ -138,7 +158,7 @@ router.get('/senders', ownersOnly, wrap(async (req, res) => {
   }
 }));
 
-// Where emails come from, where replies go, and the small line under each email.
+// Where emails come from, where replies go, the small line under each email, and who hears about a new lead.
 router.patch('/', ownersOnly, wrap(async (req, res) => {
   const { business, body } = req;
   if (body.senders !== undefined || body.defaultSender !== undefined) {
@@ -157,8 +177,41 @@ router.patch('/', ownersOnly, wrap(async (req, res) => {
     business.set('emailOptions.replyTo', body.replyTo);
   }
   if (body.footer !== undefined) business.set('emailOptions.footer', body.footer === null ? null : str(body.footer, 500));
+  if (body.newLead !== undefined) business.set('emailOptions.newLead', { ...newLeadChoice(business), ...pickBooleans(body.newLead, Object.keys(NEW_LEAD_EMAIL)) });
+  if (body.newLeadCc !== undefined) {
+    const cc = addressList(body.newLeadCc, 'CC');
+    if (cc.length > EMAIL_LIMITS.newLeadCc) throw badRequest(`Add up to ${EMAIL_LIMITS.newLeadCc} people in CC.`);
+    business.set('emailOptions.newLeadCc', cc);
+  }
   await business.save();
   return res.json({ email: await settingsView(req) });
+}));
+
+// How the email about a new lead looks: the newest lead in it, or a made-up one. Nothing is sent.
+router.get('/new-lead', ownersOnly, wrap(async (req, res) => {
+  const { business, user } = req;
+  let lead = await Lead.findOne({ business: business._id }).sort({ createdAt: -1 });
+  const sample = !lead;
+  if (lead) {
+    await populateLead(lead);
+  } else {
+    const made = sampleLead(business);
+    const quote = computeQuote(made.items, made.quote.gstRate);
+    lead = { ...made, _id: 'example', type: 'catalog', stage: business.pipelineStages[0]?.key, priority: 'hot', source: 'Website', quote, value: quote.net, assignedTo: user, createdAt: new Date() };
+  }
+  const creator = lead.createdBy || user;
+  const { people, manager } = await newLeadTeam(business, creator, lead);
+  const { subject, draw } = newLeadEmail({ business, lead, creator, manager, address: `${siteAddress(req)}/#/leads${sample ? '' : `/${lead._id}?business=${business._id}`}` });
+  const name = emailView(business).senders?.[0]?.name || business.name;
+  return res.json({
+    example: {
+      subject,
+      html: draw({ logo: await logoFor(req, name, { use: false }), footer: footerOf(business) }),
+      to: people.filter((person) => !person.copy).map((person) => person.label),
+      cc: people.filter((person) => person.copy).map((person) => person.label),
+      number: sample ? '' : leadNumber(lead),
+    },
+  });
 }));
 
 // The logo on top of every email. The one before it goes, unless an email already carries it.
@@ -305,7 +358,16 @@ const listView = (email) => ({
 });
 async function messageView(email) {
   await email.populate([{ path: 'sentBy', select: PEOPLE }, { path: 'logo', select: 'link' }]);
-  return { ...listView(email), replyTo: { email: email.replyTo.email, name: email.replyTo.name }, replyMode: email.replyMode, text: email.text, footer: email.footer, logo: logoView(email.logo) };
+  return {
+    ...listView(email),
+    replyTo: { email: email.replyTo.email, name: email.replyTo.name },
+    replyMode: email.replyMode,
+    text: email.text,
+    html: htmlOf(email),
+    footer: email.footer,
+    logo: logoView(email.logo),
+    automatic: Boolean(email.kind), // sent by LeadFlow itself
+  };
 }
 
 // An email is seen by whoever sees its lead or customer; a test email by the Business Admin.
@@ -374,77 +436,11 @@ function filesFrom(input) {
 async function quotationFile(business, lead) {
   assertDiscountApproved(lead);
   const version = lead.quotation?.status === 'approved' ? lead.quotation.versions?.at(-1) : null;
-  if (!version) throw badRequest('Only an approved quotation can be sent. Send it for approval first.', { code: 'QUOTATION_NOT_APPROVED' });
+  if (!version) throw badRequest(notFinalYet(business), { code: 'QUOTATION_NOT_APPROVED' });
   const pdf = await renderQuotationPdf({ content: version.content, design: quotationSettingsOf(business), assets: await quotationAssets(business) });
   return { name: pdfFileName(version.content), data: pdf.toString('base64'), size: pdf.length, quotation: version.content.numberText };
 }
 
-// The business's logo for one email, or null: it has none, or it was uploaded and there is no live server
-// yet for mail apps to load it from.
-async function logoFor(req, name) {
-  const id = req.business.emailOptions?.logo;
-  if (!id) return null;
-  const address = await liveAddress(req);
-  const logo = await EmailLogo.findOneAndUpdate({ _id: id, ...(address ? {} : { link: { $ne: '' } }) }, { $set: { used: true } }, { projection: '-data' });
-  return logo && { id, url: logo.link || `${address}/api/v1/shared/email-logo/${id}.png`, width: logo.width, height: logo.height, name };
-}
-
-const REQUEST_ID = /^[A-Za-z0-9_-]{8,60}$/;
-
-// Keeps a copy, then hands the email to Brevo. The copy comes first and its requestId is unique, so the
-// same window can never send twice. Refused by Brevo: the copy goes and the reason is shown. No answer
-// from Brevo: it stays as "unsure", as the email may have gone.
-async function deliver(req, { requestId, lead = null, customer = null, sender, people, subject, text, files = [] }) {
-  const { business, user } = req;
-  const { apiKey } = emailConnectionOf(business);
-  const from = { email: sender.email, name: sender.name || business.name.slice(0, 70) };
-  const replyMode = business.emailOptions?.replyTo || 'person';
-  const replyTo = replyMode === 'person' ? { email: user.email, name: personName(user) } : from;
-  const footer = footerOf(business);
-  const logo = await logoFor(req, from.name);
-  const record = {
-    business: business._id, lead: lead?._id || null, customer: customer?._id || null,
-    requestId: REQUEST_ID.test(String(requestId || '')) ? requestId : crypto.randomUUID(),
-    from, replyTo, replyMode, recipients: people, subject, text, footer, logo: logo?.id || null, sentBy: user._id,
-    attachments: files.map(({ name, size, quotation }) => ({ name, size, quotation })),
-  };
-  let email;
-  try {
-    email = await EmailMessage.create(record);
-  } catch (error) {
-    if (error.code !== 11000) throw error;
-    const earlier = await EmailMessage.findOne({ business: business._id, requestId: record.requestId });
-    if (!earlier || stateOf(earlier) === 'sending') throw httpError(409, 'This email is already being sent. Wait a few seconds.', { code: 'EMAIL_SENDING' });
-    return earlier;
-  }
-  const person = ({ email: address, name }) => ({ email: address, ...(name ? { name: name.slice(0, 70) } : {}) });
-  const copies = people.filter((item) => item.copy);
-  try {
-    const messageId = await sendMail(apiKey, {
-      sender: from,
-      to: people.filter((item) => !item.copy).map(person),
-      ...(copies.length ? { cc: copies.map(person) } : {}),
-      replyTo: person(replyTo),
-      subject,
-      ...emailContent({ subject, text, footer, logo }),
-      ...(files.length ? { attachment: files.map(({ name, data }) => ({ name, content: data })) } : {}),
-      // Brevo repeats this in its reports, which can arrive before its own id is saved here.
-      headers: { 'X-Mailin-custom': `leadflow:${email._id}` },
-      tags: ['leadflow'],
-    });
-    email.set({ state: 'sent', messageId, sentAt: new Date() });
-  } catch (error) {
-    if (!error.unsure) {
-      await email.deleteOne();
-      throw error;
-    }
-    email.set({ state: 'unsure', sentAt: new Date() });
-  }
-  await email.save();
-  return email;
-}
-
-const joined = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] || '');
 function activityText(email) {
   const to = email.recipients.filter((person) => !person.copy).map((person) => person.email);
   const copies = email.recipients.filter((person) => person.copy).map((person) => person.email);
@@ -530,48 +526,14 @@ router.get('/customer/:id', wrap(async (req, res) => {
   if (!customer || !(await canSeeCustomer(req, customer))) throw notFound('Customer not found.');
   const leads = await Lead.find({ ...leadScope(req), customer: customer._id }).select('_id').lean();
   const emails = await EmailMessage.find({ business: req.business._id, customer: customer._id, lead: { $in: [null, ...leads.map((lead) => lead._id)] } })
-    .select('-text -footer').populate('sentBy', PEOPLE).sort({ createdAt: -1 }).limit(50);
+    .select('-text -html -footer').populate('sentBy', PEOPLE).sort({ createdAt: -1 }).limit(50);
   return res.json({ emails: emails.map(listView) });
 }));
 
 // ---------- Brevo's delivery reports ----------
-// Brevo posts what happened to each email to an address on this server, once the server has a public one
-// (not while LeadFlow runs on someone's own computer: then LeadFlow asks Brevo when an email is opened).
-// The address ends in a secret, of which only a hash is kept.
+// Brevo posts what happened to each email here: lib/sendEmail.js followDeliveries tells it the address.
 
-const hashOf = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
 const sameHash = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const REPORTS = ['delivered', 'deferred', 'softBounce', 'hardBounce', 'invalid', 'blocked', 'spam', 'opened', 'click', 'unsubscribed'];
-
-// Tells Brevo where to report, if it does not know yet. A key that may not do this changes nothing else:
-// it is tried again a day later, or with Check connection (again).
-async function followDeliveries(req, { again = false } = {}) {
-  const { business } = req;
-  const address = publicAddress(req);
-  const hook = business.email?.webhook;
-  if (!address || !business.email?.apiKey) return;
-  if (!again && (hook?.id || (hook?.triedAt && Date.now() - hook.triedAt.getTime() < DAY))) return;
-  try {
-    const { apiKey } = emailConnectionOf(business);
-    const prefix = `${address}/api/v1/shared/email-events/${business._id}/`;
-    const { webhooks = [] } = await brevoCall(apiKey, 'GET', '/webhooks?type=transactional').catch((error) => {
-      if (error.brevoStatus === 404) return {}; // none yet
-      throw error;
-    });
-    const existing = webhooks.find((item) => String(item.url).startsWith(prefix));
-    if (existing && hook?.tokenHash && hashOf(existing.url.slice(prefix.length)) === hook.tokenHash) return;
-    const token = crypto.randomBytes(24).toString('base64url');
-    const details = { url: prefix + token, description: 'LeadFlow: what happened to sent emails', events: REPORTS };
-    let id = existing?.id;
-    if (existing) await brevoCall(apiKey, 'PUT', `/webhooks/${existing.id}`, details);
-    else ({ id } = await brevoCall(apiKey, 'POST', '/webhooks', { ...details, type: 'transactional' }));
-    business.email.webhook = { id: Number(id) || null, tokenHash: hashOf(token), triedAt: new Date() };
-  } catch {
-    business.email.webhook.triedAt = new Date();
-  }
-  await business.save();
-}
-
 export const emailEventRoutes = Router();
 emailEventRoutes.post('/:business/:token', wrap(async (req, res) => {
   const business = isId(req.params.business) ? await Business.findById(req.params.business).select('email.webhook.tokenHash').lean() : null;

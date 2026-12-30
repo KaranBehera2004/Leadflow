@@ -4,6 +4,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import { originAllowed } from './lib/publicAddress.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import authRoutes from './routes/auth.js';
 import businessRoutes from './routes/businesses.js';
@@ -23,20 +24,6 @@ import whatsappRoutes, { sharedRoutes } from './routes/whatsapp.js';
 
 dotenv.config();
 const app = express();
-// Which sites may call the API. CLIENT_URL lists them (comma-separated; a trailing "/" or capitals
-// are fine). Every Vercel address of the LeadFlow project (production, branch and per-deployment
-// links) and a screen running on this computer are allowed as well, so opening the app from another
-// of its links never shows "The server is not reachable". Sign-in uses a bearer token, not cookies,
-// so allowing a site does not let it act for anyone.
-const cleanOrigin = (origin) => String(origin || '').trim().replace(/\/+$/, '').toLowerCase();
-const allowlist = (process.env.CLIENT_URL || 'https://leadflow-app-git-main-karanbehera844-7153.vercel.app').split(',').map(cleanOrigin).filter(Boolean);
-const PROJECT_SITES = /^https:\/\/leadflow[a-z0-9-]*-karanbehera844-7153\.vercel\.app$/;
-const THIS_COMPUTER = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-export const originAllowed = (origin) => {
-  const site = cleanOrigin(origin);
-  return !site || allowlist.includes(site) || PROJECT_SITES.test(site) || THIS_COMPUTER.test(site);
-};
-
 app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors({

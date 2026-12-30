@@ -5,6 +5,7 @@ import {
 import Lead from '../models/Lead.js';
 import { emailView } from './email.js';
 import { badRequest, cleanList, num, slugKey, str } from './http.js';
+import { bankProblem, pickBank, pickPayment } from './payment.js';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -69,7 +70,17 @@ export function pickCatalogSettings(input = {}) {
   if (input.gstRate !== undefined) out.gstRate = num(input.gstRate, { min: 0, max: 100 }) ?? 18;
   if (input.quoteValidityDays !== undefined) out.quoteValidityDays = Math.round(num(input.quoteValidityDays, { min: 1, max: 365 }) ?? 15);
   if (input.quoteTerms !== undefined) out.quoteTerms = str(input.quoteTerms, 4000);
+  if (input.payment !== undefined) out.payment = pickPayment(input.payment);
+  if (input.bank !== undefined) out.bank = pickBank(input.bank);
   if (input.bankDetails !== undefined) out.bankDetails = str(input.bankDetails, 2000);
+  return out;
+}
+
+/** The same, to be saved: refuses an account that cannot be right, since customers pay into it. */
+export function checkedCatalogSettings(input) {
+  const out = pickCatalogSettings(input);
+  const problem = out.bank && bankProblem(out.bank);
+  if (problem) throw badRequest(problem);
   return out;
 }
 
@@ -107,6 +118,12 @@ export function quotationSettingsOf(business) {
     columns: { ...DEFAULT_QUOTATION_SETTINGS.columns, ...(saved.columns || {}) },
     assets: { logo: 0, signature: 0, stamp: 0, ...(saved.assets || {}) },
   };
+}
+
+/** Whose quotations need approval while it is on: as just chosen or, when it is being switched off, as it was until now. */
+export function approvalFor(business, approval) {
+  const { approval: before, approvalFor: kept } = quotationSettingsOf(business);
+  return [approval, before, kept].find((who) => who !== 'none');
 }
 
 // What every screen needs to know about the business it is working in.

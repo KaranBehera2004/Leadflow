@@ -6,7 +6,7 @@ import { customerName, dateLong, dateTime, inr } from '../lib/format';
 import {
   FILE_TYPES, MAX_FILES, MAX_FILE_BYTES, MAX_PEOPLE, MAX_TOTAL_BYTES, STARTER, fileSize, fillTemplate, openBlanks, readAddresses, showSender,
 } from '../lib/email';
-import { latestVersion, quotationNumber } from '../lib/quotation';
+import { approvalOff, latestVersion, quotationNumber, statusOf } from '../lib/quotation';
 import { Badge, Button, IconButton, Input, Modal, Notice, Select, TextArea, Toggle, cx } from './ui';
 
 // Send email from a lead or a customer, through the business's Brevo account (Settings → Email; server
@@ -61,7 +61,6 @@ export default function EmailSend({ lead = null, customer: given = null, purpose
   const [requestId] = useState(newRequestId);
   const [to, setTo] = useState(customer.email || '');
   const [cc, setCc] = useState('');
-  const [showCc, setShowCc] = useState(false);
   const [from, setFrom] = useState(defaultSender);
   const [templateId, setTemplateId] = useState(first?.id || '');
   const [subject, setSubject] = useState(() => (first ? fillTemplate(first.subject, context) : ''));
@@ -143,7 +142,7 @@ export default function EmailSend({ lead = null, customer: given = null, purpose
   if (sent) return <SentView email={sent} isLead={Boolean(lead)} onClose={onClose} />;
 
   const templateOptions = templates.map((template) => ({
-    value: template.id, label: `${template.name}${template.quotation && !quotation ? ' (needs an approved quotation)' : ''}`, disabled: template.quotation && !quotation,
+    value: template.id, label: `${template.name}${template.quotation && !quotation ? ` (needs ${approvalOff(business) ? 'a finalised' : 'an approved'} quotation)` : ''}`, disabled: template.quotation && !quotation,
   }));
   return (
     <Modal size="lg" onClose={onClose} className="em-send" title="Send email" subtitle={customerName(customer)} closeOnBackdrop={false}
@@ -157,12 +156,10 @@ export default function EmailSend({ lead = null, customer: given = null, purpose
       <div className="em-people">
         <Input label="To" value={to} onChange={(event) => setTo(event.target.value)} inputMode="email" autoComplete="off" spellCheck={false} placeholder="name@company.com"
           onBlur={() => setLeft({ ...left, to: true })} error={left.to && toRead.wrong ? `“${toRead.wrong}” is not an email address.` : people > MAX_PEOPLE ? `One email can go to ${MAX_PEOPLE} people at most.` : ''}
-          hint={customer.email ? '' : 'No email is saved for this customer yet. For more than one person, put a comma between the addresses.'}
-          suffix={!showCc && <button type="button" className="link-btn" onClick={() => setShowCc(true)}>Cc</button>} />
-        {showCc && (
-          <Input label="Cc (gets a copy)" value={cc} onChange={(event) => setCc(event.target.value)} inputMode="email" autoComplete="off" spellCheck={false} placeholder="name@company.com"
-            onBlur={() => setLeft({ ...left, cc: true })} error={left.cc && ccRead.wrong ? `“${ccRead.wrong}” is not an email address.` : ''} autoFocus />
-        )}
+          hint={customer.email ? '' : 'No email is saved for this customer yet.'} />
+        <Input label="CC (gets a copy)" value={cc} onChange={(event) => setCc(event.target.value)} inputMode="email" autoComplete="off" spellCheck={false} placeholder="name@company.com, name@company.com"
+          onBlur={() => setLeft({ ...left, cc: true })} error={left.cc && ccRead.wrong ? `“${ccRead.wrong}” is not an email address.` : ''}
+          hint="For more than one person, put a comma between the addresses." />
         {!customer.email && toRead.list.length > 0 && !toRead.wrong && (
           <label className="inline-check"><input type="checkbox" checked={saveAddress} onChange={(event) => setSaveAddress(event.target.checked)} />Save {toRead.list[0]} on this customer</label>
         )}
@@ -182,7 +179,7 @@ export default function EmailSend({ lead = null, customer: given = null, purpose
           <div className={cx('wa-attachment', !withQuotation && 'em-off')}>
             <FileText size={18} />
             <div>
-              <strong>{quotationNumber(business, quotation)} <Badge tone="success" dot>Approved</Badge></strong>
+              <strong>{quotationNumber(business, quotation)} <Badge tone="success" dot>{statusOf(quotation).label}</Badge></strong>
               <small>{['Quotation PDF', version?.approvedAt && dateLong(version.approvedAt), version?.total ? `total ${inr(version.total)}` : ''].filter(Boolean).join(' · ')}</small>
             </div>
             <Toggle compact checked={withQuotation} onChange={setWithQuotation} label="Attach" />
