@@ -16,6 +16,22 @@ export const personName = (user) => (user ? user.name || [user.firstName, user.l
 /** "Asha", "Asha and Vikram", "Asha, Vikram, Meera and 2 more". */
 export const namesText = (list) => (list.length > 3 ? `${list.slice(0, 3).join(', ')} and ${list.length - 3} more` : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] || '');
 export const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?';
+
+export const digitsOf = (value) => String(value || '').replace(/\D/g, '');
+/** A number as WhatsApp reads it, spaced for reading: 10 digits are Indian (+91). */
+export function showNumber(value) {
+  const raw = String(value || '').trim();
+  const plain = digitsOf(raw);
+  const indian = !raw.startsWith('+') && plain.length === 10 ? plain : plain.length === 12 && plain.startsWith('91') ? plain.slice(2) : '';
+  if (indian) return `+91 ${indian.slice(0, 5)} ${indian.slice(5)}`;
+  return plain ? `+${plain}` : '';
+}
+/** Whether WhatsApp can take a number: 10 to 15 digits, or + and its country code. The server reads it the same way. */
+export function reachable(value) {
+  const { length } = digitsOf(value);
+  return length <= 15 && length >= (String(value || '').trim().startsWith('+') ? 8 : 10);
+}
+
 export const customerName = (customer) => (customer ? customer.companyName || customer.tradeName || customer.legalName || customer.contactName || 'Customer' : 'Customer');
 
 const dayMonth = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });

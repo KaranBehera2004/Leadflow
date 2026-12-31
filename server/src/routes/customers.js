@@ -10,7 +10,7 @@ import Lead from '../models/Lead.js';
 const router = Router();
 router.use(protect, workspace);
 
-const PEOPLE = 'firstName lastName role';
+const PEOPLE = 'firstName lastName role photo';
 
 async function leadStats(ids) {
   const rows = await Lead.aggregate([

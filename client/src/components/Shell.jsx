@@ -9,6 +9,7 @@ import { personName } from '../lib/format';
 import { ROLE_LABELS } from '../lib/meta';
 import { navigate } from '../lib/router';
 import { BrandCard, BrandLockup, BusinessMark, ThemeToggle } from './Brand';
+import MyProfile from './MyProfile';
 import { Avatar, Button, IconButton, Input, Menu, Modal, cx } from './ui';
 
 export function catalogNavLabel(business) {
@@ -253,39 +254,6 @@ export function Sidebar({ open, onClose, path }) {
   );
 }
 
-function ProfileModal({ onClose }) {
-  const { user, setUser } = useApp();
-  const toast = useToast();
-  const [form, setForm] = useState({ firstName: user.firstName || '', lastName: user.lastName || '', phone: user.phone || '' });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const save = async () => {
-    setSaving(true);
-    setError('');
-    try {
-      const result = await api.updateMe(form);
-      setUser(result.user);
-      toast('Your profile was saved');
-      onClose();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-  return (
-    <Modal title="My profile" subtitle={user.email} onClose={onClose} size="sm"
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} loading={saving}>Save</Button></>}>
-      <div className="form-grid two">
-        <Input label="First name" value={form.firstName} onChange={(event) => setForm({ ...form, firstName: event.target.value })} required />
-        <Input label="Last name" value={form.lastName} onChange={(event) => setForm({ ...form, lastName: event.target.value })} />
-      </div>
-      <Input label="Mobile" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} inputMode="tel" />
-      {error && <p className="form-error">{error}</p>}
-    </Modal>
-  );
-}
-
 function PasswordModal({ onClose }) {
   const toast = useToast();
   const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
@@ -334,7 +302,7 @@ export function Topbar({ onMenu, title }) {
           align="right"
           trigger={({ toggle, open }) => (
             <button type="button" className={cx('user-chip', open && 'open')} onClick={toggle} aria-label="Account menu">
-              <Avatar name={name} size="sm" />
+              <Avatar name={name} photo={user.photo} size="sm" />
               <span className="user-text"><strong>{name}</strong><small>{ROLE_LABELS[user.role]}</small></span>
               <ChevronDown size={15} />
             </button>
@@ -347,7 +315,7 @@ export function Topbar({ onMenu, title }) {
           ]}
         />
       </div>
-      {dialog === 'profile' && <ProfileModal onClose={() => setDialog('')} />}
+      {dialog === 'profile' && <MyProfile onClose={() => setDialog('')} />}
       {dialog === 'password' && <PasswordModal onClose={() => setDialog('')} />}
     </header>
   );

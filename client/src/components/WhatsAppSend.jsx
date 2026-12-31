@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, FileText, History, LayoutTemplate, MessageCircle, RotateCcw, Save, Send } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp } from '../lib/context';
-import { customerName, dateLong, dateTime, inr, leadNo, personName } from '../lib/format';
+import { customerName, dateLong, dateTime, digitsOf, inr, leadNo, personName, reachable, showNumber } from '../lib/format';
 import { approvalOff, latestVersion, quotationNumber, statusOf } from '../lib/quotation';
 import { navigate } from '../lib/router';
 import { FIELD_OPTIONS, QUOTATION_FIELDS, blankContext, fieldValue, fillBlanks, oneLine, sameFields } from '../lib/templateFields';
-import { Badge, Button, IconButton, Input, Modal, Notice, Segmented, Select, Spinner, TextArea } from './ui';
+import { Badge, Button, Field, IconButton, Input, Modal, Notice, Segmented, Select, Spinner, TextArea } from './ui';
+import WhatsAppTo from './WhatsAppTo';
 
 // Send WhatsApp from a lead, through the business's connected JustConnect WhatsApp number
 // (Settings → WhatsApp; server routes/whatsapp.js): a message, an approved template, or the lead's
 // approved quotation as a PDF (or, once the customer's 24 hours are over, in an approved template
-// with a Document heading). It goes to any number saved on the customer, another one typed in, or a
-// team member: the Business Admin or an Operational Manager (To → Your team).
+// with a Document heading). It goes to a number saved on the customer, to someone of the team, or to a
+// number typed in (WhatsAppTo.jsx).
 // A template's blanks fill from the lead (lib/templateFields.js); a manager can save how, for everyone.
 // purpose "quotation" opens on the Quotation tab. Once sent, the window shows what went where.
 
@@ -21,17 +22,7 @@ export const whatsappReady = (business, permissions) => Boolean(
   (business?.features?.whatsapp || permissions?.role === 'super_admin') && business?.whatsapp?.connected,
 );
 
-const digitsOf = (value) => String(value || '').replace(/\D/g, '');
 const lastTen = (value) => digitsOf(value).slice(-10);
-
-/** A number as WhatsApp reads it, spaced for reading: 10 digits are Indian (+91). */
-export function showNumber(value) {
-  const raw = String(value || '').trim();
-  const plain = digitsOf(raw);
-  const indian = !raw.startsWith('+') && plain.length === 10 ? plain : plain.length === 12 && plain.startsWith('91') ? plain.slice(2) : '';
-  if (indian) return `+91 ${indian.slice(0, 5)} ${indian.slice(5)}`;
-  return plain ? `+${plain}` : '';
-}
 
 /** The numbers saved on the customer, WhatsApp first; a number saved twice is listed once. */
 export function savedNumbers(customer = {}) {
@@ -61,7 +52,6 @@ const newRequestId = () => {
 const fillIn = (text, blanks, values) => blanks.reduce((result, blank) => (values[blank.key]?.trim() ? result.split(blank.fills).join(oneLine(values[blank.key]).trim()) : result), text || '');
 const filled = (blanks, given) => blanks.every((blank) => given[blank.key]?.trim());
 const blankChoice = () => ({ templateId: '', values: {}, headerValues: {}, fields: {}, headerFields: {} });
-const TEAM = 'team:';
 
 // One blank of a template: where it sits, where its value comes from, and the value (editable).
 function BlankRow({ blank, text, field, value, onField, onValue, context, heading }) {
@@ -236,15 +226,14 @@ function QuotationNotReady({ lead, number, onOpen }) {
 }
 
 // The green tick: what went, to which number, from which, and when.
-function SentView({ sent, from, contact, onClose }) {
-  const member = sent.member;
+function SentView({ sent, from, onClose }) {
   return (
     <Modal key="sent" size="sm" onClose={onClose} className="wa-send wa-sent"
       footer={<Button onClick={onClose} block>Done</Button>}>
       <div className="wa-sent-hero" role="status">
         <span className="wa-sent-check" aria-hidden="true"><Check size={30} strokeWidth={3} /></span>
         <h3>{sent.title}</h3>
-        <p>Sent successfully on WhatsApp{member ? ` to ${member.name}` : contact ? ` to ${contact}` : ''}.</p>
+        <p>Sent successfully on WhatsApp{sent.name && ` to ${sent.name}`}.</p>
       </div>
       <dl className="wa-sent-details">
         <div><dt>To</dt><dd>{showNumber(sent.to)}{sent.toLabel && <small>{sent.toLabel}</small>}</dd></div>
@@ -252,7 +241,7 @@ function SentView({ sent, from, contact, onClose }) {
         <div><dt>{sent.whatLabel}</dt><dd className="wa-sent-what">{sent.what}</dd></div>
         <div><dt>Sent at</dt><dd>{dateTime(sent.at)}</dd></div>
       </dl>
-      <p className="wa-sent-note"><History size={14} />Saved in the lead’s activity. {member ? `${member.name}’s` : 'The customer’s'} reply arrives in your WhatsApp app’s Inbox.</p>
+      <p className="wa-sent-note"><History size={14} />Saved in the lead’s activity. {sent.name ? `${sent.name}’s` : 'Their'} reply arrives in your WhatsApp app’s Inbox.</p>
     </Modal>
   );
 }
@@ -278,9 +267,10 @@ export default function WhatsAppSend({ lead, purpose = 'message', onClose, onSen
   const teamCaption = (member) => `Hi ${member.name.split(' ')[0]},\n\nThe ${approved ? statusOf(lead.quotation).label.toLowerCase() : 'approved'} quotation ${number} for ${customerName(customer)} (${leadNo(lead.number)}).\n\n${personName(user)}`;
 
   const [requestId] = useState(newRequestId);
-  const [team, setTeam] = useState([]);
-  const [pick, setPick] = useState(numbers.length ? '0' : 'other');
-  const [other, setOther] = useState('');
+  // Who it goes to (WhatsAppTo.jsx): each of the three choices keeps its own while someone switches between them.
+  const [to, setTo] = useState({ who: numbers.length ? 'customer' : 'other', at: 0, member: '', typed: '' });
+  const [team, setTeam] = useState(null);
+  const [teamError, setTeamError] = useState('');
   const [tab, setTab] = useState(purpose === 'quotation' && quotesOn ? 'quotation' : 'text');
   const [quoteWay, setQuoteWay] = useState('pdf'); // the quotation as a PDF, or in a template
   const [text, setText] = useState(customerText);
@@ -289,27 +279,34 @@ export default function WhatsAppSend({ lead, purpose = 'message', onClose, onSen
   const [templateErrors, setTemplateErrors] = useState({});
   const [choices, setChoices] = useState({ message: blankChoice(), quotation: blankChoice() });
   const [windowClosed, setWindowClosed] = useState(false);
+  const closedNote = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(null);
 
-  // The Business Admin and the Operational Managers, for To → Your team. Without them, no team group.
-  useEffect(() => {
-    let live = true;
-    api.whatsapp.team().then((result) => live && setTeam(result.team || [])).catch(() => {});
-    return () => { live = false; };
+  const loadTeam = useCallback(() => {
+    setTeamError('');
+    api.whatsapp.team().then((result) => setTeam(result.team || [])).catch((err) => setTeamError(err.message));
   }, []);
-  const member = pick.startsWith(TEAM) ? team.find((person) => `${TEAM}${person._id}` === pick) || null : null;
-  const recipient = member ? member.name : 'the customer';
+  useEffect(() => { loadTeam(); }, [loadTeam]);
+  useEffect(() => { if (windowClosed) closedNote.current?.scrollIntoView({ block: 'center' }); }, [windowClosed]); // on a phone it is further down
+  const memberOf = (choice) => (choice.who === 'team' && team?.find((person) => person._id === choice.member)) || null;
+  const member = memberOf(to);
+  const isCustomer = to.who === 'customer';
+  const firstName = member?.name.split(' ')[0];
 
-  // Switching between the customer and a team member swaps the starting words, if not yet changed.
-  const choose = (next) => {
-    const nextMember = next.startsWith(TEAM) ? team.find((person) => `${TEAM}${person._id}` === next) : null;
-    const wasText = member ? teamText(member) : customerText;
-    const wasCaption = member ? teamCaption(member) : customerCaption;
-    if (text === wasText) setText(nextMember ? teamText(nextMember) : customerText);
-    if (caption === wasCaption) setCaption(nextMember ? teamCaption(nextMember) : customerCaption);
-    setPick(next);
+  // The words to start with. Choosing someone else swaps them, until a person has written their own.
+  const wordsFor = (choice) => {
+    if (choice.who !== 'team') return { text: customerText, caption: customerCaption };
+    const person = memberOf(choice);
+    return person ? { text: teamText(person), caption: teamCaption(person) } : { text: '', caption: '' };
+  };
+  const choose = (patch) => {
+    const next = { ...to, ...patch };
+    const [was, now] = [wordsFor(to), wordsFor(next)];
+    if (text === was.text) setText(now.text);
+    if (caption === was.caption) setCaption(now.caption);
+    setTo(next);
     setWindowClosed(false);
     setError('');
   };
@@ -332,11 +329,8 @@ export default function WhatsAppSend({ lead, purpose = 'message', onClose, onSen
     key, list.map((item) => (item.templateId === templateId ? { ...item, fields } : item)),
   ])));
 
-  // 10 digits are Indian; a number with + (or 11–15 digits) carries its country code, as the server reads it.
-  const to = member ? member.phone || '' : pick === 'other' ? other.trim() : numbers[Number(pick)]?.number || '';
-  const toDigits = digitsOf(to);
-  const toOk = to.startsWith('+') ? toDigits.length >= 8 && toDigits.length <= 15 : toDigits.length >= 10 && toDigits.length <= 15;
-  const ready = toOk && (tab === 'text' ? Boolean(text.trim())
+  const phone = { customer: numbers[to.at]?.number, team: member?.phone, other: to.typed.trim() }[to.who] || '';
+  const ready = reachable(phone) && (tab === 'text' ? Boolean(text.trim())
     : tab === 'template' ? templateReady
       : approved && (quoteWay === 'pdf' || templateReady));
 
@@ -345,7 +339,7 @@ export default function WhatsAppSend({ lead, purpose = 'message', onClose, onSen
   const send = async () => {
     setBusy(true);
     setError('');
-    const body = member ? { teamMember: member._id, requestId } : { to, requestId };
+    const body = member ? { teamMember: member._id, requestId } : { to: phone, requestId };
     const withPdf = tab === 'quotation' || Boolean(template?.document);
     if (tab === 'text') Object.assign(body, { kind: 'text', text });
     else if (tab === 'quotation' && quoteWay === 'pdf') Object.assign(body, { kind: 'quotation', caption });
@@ -362,9 +356,9 @@ export default function WhatsAppSend({ lead, purpose = 'message', onClose, onSen
           : { title: 'Quotation sent', whatLabel: 'Quotation', what: `${number} · PDF${tab === 'template' || quoteWay === 'template' ? ` in the template “${template.name}”` : ''}` };
       setSent({
         ...what,
-        to: result.to || to,
-        toLabel: member ? `${member.name} · ${member.roleName}` : pick === 'other' ? '' : numbers[Number(pick)]?.label,
-        member: member ? { name: member.name, role: member.roleName } : null,
+        to: result.to || phone,
+        toLabel: member ? `${member.name} · ${member.roleName}` : isCustomer ? numbers[to.at]?.label : '',
+        name: member ? member.name : isCustomer ? contact : '',
         at: new Date(),
       });
       onSent?.(result);
@@ -382,7 +376,7 @@ export default function WhatsAppSend({ lead, purpose = 'message', onClose, onSen
     }
   };
 
-  if (sent) return <SentView sent={sent} from={from} contact={contact} onClose={onClose} />;
+  if (sent) return <SentView sent={sent} from={from} onClose={onClose} />;
 
   const tabs = [
     { value: 'text', label: 'Message', icon: MessageCircle },
@@ -397,45 +391,22 @@ export default function WhatsAppSend({ lead, purpose = 'message', onClose, onSen
           {(tab !== 'quotation' || approved) && <Button icon={Send} loading={busy} disabled={!ready} onClick={send}>Send</Button>}
         </>
       )}>
-      <div className="wa-route">
-        <div className="wa-to">
-          {(numbers.length > 0 || team.length > 0) && (
-            <Select label="To" value={pick} onChange={(event) => choose(event.target.value)}
-              options={[
-                ...numbers.map((item, index) => ({ value: String(index), label: `${showNumber(item.number)} · ${item.label}`, group: 'Customer' })),
-                ...team.map((person) => ({
-                  value: `${TEAM}${person._id}`,
-                  label: `${person.name} · ${person.roleName}${person.mine ? ' (your manager)' : ''}${person.phone ? '' : ' · no mobile number'}`,
-                  disabled: !person.phone,
-                  group: 'Your team',
-                })),
-                { value: 'other', label: 'Another number…' },
-              ]} />
-          )}
-          {pick === 'other' && (
-            <Input label={numbers.length || team.length ? 'Number' : 'To'} value={other} onChange={(event) => setOther(event.target.value)} inputMode="tel" autoComplete="off" autoFocus={numbers.length > 0 || team.length > 0}
-              placeholder="98765 43210" hint="10 digits for India, or the number with its country code (+…)."
-              error={other.trim() && !toOk ? 'Enter 10 digits, or + and the country code.' : ''} />
-          )}
-          {member && <p className="field-hint">On WhatsApp at {showNumber(member.phone)}. The message is saved on this lead.</p>}
-          {!member && pick !== 'other' && numbers.length > 1 && <p className="field-hint">{numbers.length} numbers are saved for this customer.</p>}
-        </div>
-        <div className="field wa-from">
-          <span className="field-label">From</span>
-          <p>{from}</p>
-        </div>
-      </div>
+      <WhatsAppTo contact={contact || customerName(customer)} numbers={numbers} team={team} teamError={teamError} onRetry={loadTeam}
+        to={to} onChange={choose} canManageTeam={Boolean(permissions?.canManageTeam)} />
+      <p className="wa-fromline"><MessageCircle size={15} aria-hidden="true" />From <strong>{from}</strong></p>
       {windowClosed && (
-        <Notice tone="warning" title="The 24 hours are over">
-          {member ? `${member.name} has` : 'This customer has'} not messaged your WhatsApp number in the last 24 hours, so WhatsApp allows only an approved template.
-          {tab === 'quotation' ? ' Pick one with a Document heading: the quotation PDF goes in it.' : ''}
-          {member ? ` Or ask ${member.name.split(' ')[0]} to send any message to ${connected ? showNumber(connected.phone) : 'your WhatsApp number'} once: then messages go freely for 24 hours.` : ''}
-        </Notice>
+        <div ref={closedNote}>
+          <Notice tone="warning" title="The 24 hours are over">
+            {member ? `${member.name} has` : isCustomer ? 'This customer has' : 'This number has'} not messaged your WhatsApp number in the last 24 hours, so WhatsApp allows only an approved template.
+            {tab === 'quotation' ? ' Pick one with a Document heading: the quotation PDF goes in it.' : ''}
+            {member ? ` Or ask ${firstName} to send any message to ${connected ? showNumber(connected.phone) : 'your WhatsApp number'} once: then messages go freely for 24 hours.` : ''}
+          </Notice>
+        </div>
       )}
-      <Segmented options={tabs} value={tab} onChange={(value) => { setTab(value); setError(''); }} className="wa-ways" />
+      <Field label="What to send"><Segmented options={tabs} value={tab} onChange={(value) => { setTab(value); setError(''); }} className="wa-ways" /></Field>
       {tab === 'text' && (
         <TextArea label="Message" rows={6} value={text} onChange={(event) => setText(event.target.value)} maxLength={4000}
-          hint={`Goes only if ${recipient} messaged your number in the last 24 hours. Otherwise use a template.`} />
+          hint={`Goes only if ${member ? member.name : isCustomer ? 'the customer' : 'this person'} messaged your number in the last 24 hours. Otherwise use a template.`} />
       )}
       {tab === 'template' && (
         <TemplateFields purpose="message" templates={templates.message} error={templateErrors.message} from={from}
@@ -455,7 +426,7 @@ export default function WhatsAppSend({ lead, purpose = 'message', onClose, onSen
           <div className="wa-quote-way">
             <Segmented size="sm" value={quoteWay} onChange={(value) => { setQuoteWay(value); setError(''); }}
               options={[{ value: 'pdf', label: 'PDF with a message' }, { value: 'template', label: 'In a template' }]} />
-            <small>{quoteWay === 'pdf' ? 'Within 24 hours of the customer’s last message.' : 'Any time: an approved template with a Document heading.'}</small>
+            <small>{quoteWay === 'pdf' ? `Within 24 hours of ${member ? `${firstName}’s` : isCustomer ? 'the customer’s' : 'their'} last message.` : 'Any time: an approved template with a Document heading.'}</small>
           </div>
           {quoteWay === 'pdf' ? (
             <TextArea label="Message with the PDF" rows={6} value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={1000} />

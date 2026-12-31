@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { brevoCall, emailConnectionOf, sendMail } from './brevo.js';
 import { emailContent, footerOf, stateOf, validAddress } from './email.js';
@@ -91,6 +92,22 @@ export async function deliver(req, { requestId, kind = '', lead = null, customer
   }
   await email.save();
   return email;
+}
+
+// Brevo was busy or could not be reached, so nothing went out: tried again after these pauses.
+export const AGAIN_AFTER = [5000, 30000];
+const worthAnotherTry = (error) => !error.unsure && ['RATE_LIMITED', 'EMAIL_UNREACHABLE'].includes(error.extra?.code);
+
+/** For what LeadFlow sends by itself, when nobody is there to press Send again. */
+export async function keepTrying(send) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await send();
+    } catch (error) {
+      if (!worthAnotherTry(error) || attempt >= AGAIN_AFTER.length) throw error;
+      await wait(AGAIN_AFTER[attempt]);
+    }
+  }
 }
 
 // ---------- Where Brevo reports to ----------

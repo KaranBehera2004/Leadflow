@@ -9,7 +9,7 @@ import User from '../models/User.js';
 import { databaseInfo } from './platform.js';
 
 const router = Router();
-const PEOPLE = 'firstName lastName role';
+const PEOPLE = 'firstName lastName role photo';
 const DAY = 86400000;
 const sum = (expression) => ({ $sum: expression });
 const when = (condition, then, otherwise = 0) => ({ $cond: [condition, then, otherwise] });
@@ -18,7 +18,7 @@ const personName = (user) => [user?.firstName, user?.lastName].filter(Boolean).j
 
 async function namesFor(ids) {
   const users = await User.find({ _id: { $in: ids.filter(Boolean) } }).select(PEOPLE).lean();
-  return Object.fromEntries(users.map((user) => [String(user._id), { name: personName(user), role: user.role }]));
+  return Object.fromEntries(users.map((user) => [String(user._id), { name: personName(user), role: user.role, photo: user.photo || '' }]));
 }
 
 // "+05:30" from Date#getTimezoneOffset's -330, for grouping by the client's months.
@@ -190,7 +190,7 @@ router.get('/', protect, workspace, wrap(async (req, res) => {
       business: business._id,
       isActive: true,
       ...(req.user.role === 'operational_manager' ? { _id: { $in: req.teamUserIds || [req.user._id] } } : {}),
-    }).select('firstName lastName role reportsTo lastLoginAt phone').lean();
+    }).select('firstName lastName role photo reportsTo lastLoginAt phone').lean();
     const rows = Object.fromEntries(memberRows.map((row) => [String(row._id), row]));
     const names = Object.fromEntries(people.map((person) => [String(person._id), personName(person)]));
     const blank = { open: 0, openValue: 0, created: 0, won: 0, wonValue: 0, lost: 0, overdue: 0, quotesPending: 0 };
@@ -199,6 +199,7 @@ router.get('/', protect, workspace, wrap(async (req, res) => {
       return {
         _id: person._id,
         name: personName(person),
+        photo: person.photo || '',
         role: person.role,
         reportsTo: person.reportsTo ? names[String(person.reportsTo)] || '' : '',
         reportsToId: person.reportsTo || null,
@@ -220,7 +221,7 @@ router.get('/', protect, workspace, wrap(async (req, res) => {
       const won = add('won');
       const lost = add('lost');
       return {
-        _id: lead._id, name: lead.name,
+        _id: lead._id, name: lead.name, photo: lead.photo,
         agents: members.filter((member) => String(member._id) !== String(lead._id)).map((member) => member.name),
         open: add('open'), openValue: add('openValue'), created: add('created'), won, wonValue: add('wonValue'), overdue: add('overdue'),
         winRate: won + lost ? Math.round((won / (won + lost)) * 100) : null,
@@ -371,6 +372,7 @@ router.get('/reports', protect, workspace, requireFeature('reports'), wrap(async
       user: row._id,
       name: row._id ? names[String(row._id)]?.name || 'Former member' : 'Unassigned',
       role: row._id ? names[String(row._id)]?.role || '' : '',
+      photo: row._id ? names[String(row._id)]?.photo || '' : '',
       leads: row.leads, value: row.value, open: row.open, won: row.won, wonValue: row.wonValue, lost: row.lost,
       winRate: row.won + row.lost ? Math.round((row.won / (row.won + row.lost)) * 100) : null,
     })),

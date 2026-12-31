@@ -4,7 +4,9 @@ import { api } from '../lib/api';
 import { useApp, useToast } from '../lib/context';
 import { ROLE_INFO, ROLE_LABELS } from '../lib/meta';
 import { personName } from '../lib/format';
-import { Button, Field, IconButton, Input, Modal, Notice, Segmented, Select, Spinner, Toggle, cx } from './ui';
+import { mobileProblem } from '../lib/phone';
+import PhotoField from './PhotoField';
+import { Button, Field, IconButton, Input, Modal, Notice, Segmented, Select, Spinner, Toggle, cx, showFirstError } from './ui';
 
 function generatePassword() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
@@ -17,7 +19,7 @@ function generatePassword() {
 export function MemberModal({ member, roles, business, selfId, onClose, onSaved, onDelete, managers: suppliedManagers, members: suppliedMembers,
   defaultReportsTo = '', lockManager = false, initialMode = 'new', canCreate = true }) {
   const toast = useToast();
-  const { user } = useApp();
+  const { user, setUser } = useApp();
   const isNew = !member;
   const canAssignExisting = isNew && roles.includes('agent') && ['super_admin', 'business_admin'].includes(user.role);
   const [mode, setMode] = useState(canAssignExisting && (initialMode === 'existing' || !canCreate) ? 'existing' : 'new');
@@ -34,6 +36,8 @@ export function MemberModal({ member, roles, business, selfId, onClose, onSaved,
     isActive: member?.isActive ?? true,
     reportsTo: member?.reportsTo?._id || member?.reportsTo || defaultReportsTo,
   });
+  const [photo, setPhoto] = useState(undefined);
+  const [tried, setTried] = useState(false); // Save was pressed, so what is missing shows at its box
   const [showPassword, setShowPassword] = useState(isNew);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -68,9 +72,18 @@ export function MemberModal({ member, roles, business, selfId, onClose, onSaved,
   const managerName = (id) => personName(managers.find((manager) => manager._id === id));
   const newEmail = form.email.trim().toLowerCase();
   const emailChanged = !isNew && newEmail !== (member.email || '');
+  // Someone who is switched off can be saved without a number: they may have left before it was asked for.
+  const needsPhone = form.isActive || Boolean(form.phone.trim());
+  const wrong = existingMode ? {} : {
+    firstName: form.firstName.trim() ? '' : 'Enter the first name.',
+    phone: needsPhone ? mobileProblem(form.phone) : '',
+    email: !newEmail ? 'Enter the email ID.' : /^\S+@\S+\.\S+$/.test(newEmail) ? '' : 'Enter a valid email address.',
+  };
+  const say = (field) => (tried ? wrong[field] : '');
 
   const save = async () => {
-    if (!existingMode && !/^\S+@\S+\.\S+$/.test(newEmail)) { setError('Enter a valid email address.'); return; }
+    setTried(true);
+    if (Object.values(wrong).some(Boolean)) { setError(''); showFirstError(); return; }
     if ((existingMode || form.role === 'agent') && !form.reportsTo) { setError('Choose an Operational Manager. Add a manager first if none are available.'); return; }
     if (existingMode && !existingAgent) { setError('Choose an existing agent.'); return; }
     if (existingMode && alreadyAssigned) { setError('This agent already reports to the selected manager.'); return; }
@@ -85,15 +98,25 @@ export function MemberModal({ member, roles, business, selfId, onClose, onSaved,
         onClose();
         return;
       }
-      const payload = { firstName: form.firstName, lastName: form.lastName, phone: form.phone, reportsTo: form.role === 'agent' ? form.reportsTo : null };
+      const payload = { firstName: form.firstName, lastName: form.lastName, ...(needsPhone ? { phone: form.phone } : {}), reportsTo: form.role === 'agent' ? form.reportsTo : null };
       if (!isSelf) Object.assign(payload, { role: form.role, isActive: form.isActive });
       if (form.password) payload.password = form.password;
       if (isNew || emailChanged) payload.email = newEmail;
       const result = isNew
         ? await api.users.create(payload, business)
         : await api.users.update(member._id, payload, business);
-      toast(isNew ? `${result.user.firstName}'s account is ready — share the email and password with them`
+      let photoError = '';
+      if (photo !== undefined) {
+        try {
+          await (photo ? api.photos.save(result.user._id, photo.blob, business) : api.photos.remove(result.user._id, business));
+        } catch (err) {
+          photoError = err.message;
+        }
+      }
+      if (photoError) toast(`${result.user.firstName}'s details are saved, but not the photo. ${photoError}`, 'error');
+      else toast(isNew ? `${result.user.firstName}'s account is ready — share the email and password with them`
         : emailChanged ? `Saved. ${result.user.firstName} now signs in with ${result.user.email}` : 'Team member updated');
+      if (isSelf) api.me().then((me) => setUser(me.user)).catch(() => {}); // the name and photo in the top bar
       onSaved?.(result.user);
       onClose();
     } catch (err) {
@@ -135,12 +158,14 @@ export function MemberModal({ member, roles, business, selfId, onClose, onSaved,
         </div>}
       </> : <>
       {isNew && !canCreate && <Notice tone="warning" title="All seats are in use">Choose Existing agent to assign someone who already has an account.</Notice>}
+      <PhotoField name={[form.firstName, form.lastName].filter(Boolean).join(' ')} photo={member?.photo} isOwn={member?.photoIsOwn} value={photo} onChange={setPhoto} disabled={saving}
+        note={photo ? `Goes with ${isNew ? '“Create account”' : '“Save changes”'}.` : photo === null ? 'Goes away with “Save changes”.' : member?.photo && !member.photoIsOwn ? 'This one comes from HRMS. A photo added here is shown instead.' : 'Optional. They can add it in My profile too.'} />
       <div className="form-grid two">
-        <Input label="First name" required value={form.firstName} onChange={(event) => set({ firstName: event.target.value })} />
+        <Input label="First name" required value={form.firstName} onChange={(event) => set({ firstName: event.target.value })} error={say('firstName')} />
         <Input label="Last name" value={form.lastName} onChange={(event) => set({ lastName: event.target.value })} />
-        <Input label="Email" type="email" required value={form.email} onChange={(event) => set({ email: event.target.value })} autoComplete="off"
-          hint={emailChanged ? `They sign in with this email from now on (was ${member.email}).` : isNew ? 'They sign in with this.' : 'Their sign-in email. You can change it.'} />
-        <Input label="Mobile" value={form.phone} inputMode="tel" onChange={(event) => set({ phone: event.target.value })} />
+        <Input label="Mobile number" required={needsPhone} value={form.phone} inputMode="tel" autoComplete="off" placeholder="98765 43210" onChange={(event) => set({ phone: event.target.value })} error={say('phone')} />
+        <Input label="Email ID" type="email" required value={form.email} onChange={(event) => set({ email: event.target.value })} autoComplete="off"
+          hint={emailChanged ? `They sign in with this email from now on (was ${member.email}).` : isNew ? 'They sign in with this.' : 'Their sign-in email. You can change it.'} error={say('email')} />
       </div>
 
       {!isSelf && roles.length > 0 && (

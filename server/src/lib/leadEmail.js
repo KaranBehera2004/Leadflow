@@ -1,11 +1,10 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { NEW_LEAD_EMAIL } from '../config/defaults.js';
-import { emailConnectionOf } from './brevo.js';
+import { emailConnectionOf, sendsEmail } from './brevo.js';
 import { overallStatus, validAddress } from './email.js';
 import { newLeadEmail, withRole } from './leadEmailContent.js';
 import { siteAddress } from './publicAddress.js';
 import { personName } from './quotation.js';
-import { deliver, followDeliveries } from './sendEmail.js';
+import { deliver, followDeliveries, keepTrying } from './sendEmail.js';
 import { joined } from './words.js';
 import Lead from '../models/Lead.js';
 import User from '../models/User.js';
@@ -66,12 +65,9 @@ export async function newLeadTeam(business, creator, lead) {
   return { people, wrong: chosen.filter((user) => !validAddress(user.email)).map(withRole), manager: personName(managers.at(-1)) };
 }
 
-/** Whether this business sends the email at all: emails are on for it, and its Brevo account is connected. */
-const sends = (business) => business.features?.email === true && Boolean(business.email?.apiKey);
-
 /** Who the email about this lead is going to, or null for nobody. A problem here never touches the lead. */
 export async function newLeadPeople(req, lead) {
-  if (!sends(req.business)) return null;
+  if (!sendsEmail(req.business)) return null;
   try {
     const team = await newLeadTeam(req.business, req.user, lead);
     return team.people.length || team.wrong.length ? team : null;
@@ -81,22 +77,11 @@ export async function newLeadPeople(req, lead) {
   }
 }
 
-// Brevo was busy or could not be reached, so nothing went out: tried again after these pauses.
-export const AGAIN_AFTER = [5000, 30000];
-const worthAnotherTry = (error) => !error.unsure && ['RATE_LIMITED', 'EMAIL_UNREACHABLE'].includes(error.extra?.code);
-
-async function send(req, lead, team) {
+function send(req, lead, team) {
   const { usual } = emailConnectionOf(req.business);
   const address = `${siteAddress(req)}/#/leads/${lead._id}?business=${req.business._id}`;
   const { subject, text, draw } = newLeadEmail({ business: req.business, lead, creator: req.user, manager: team.manager, address });
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await deliver(req, { requestId: `newlead-${lead._id}`, kind: 'new_lead', lead, sender: usual, people: team.people, subject, text, draw });
-    } catch (error) {
-      if (!worthAnotherTry(error) || attempt >= AGAIN_AFTER.length) throw error;
-      await wait(AGAIN_AFTER[attempt]);
-    }
-  }
+  return keepTrying(() => deliver(req, { requestId: `newlead-${lead._id}`, kind: 'new_lead', lead, sender: usual, people: team.people, subject, text, draw }));
 }
 
 /** Sends the email and writes in the lead's history how it went. Runs after the lead is saved and answered. */

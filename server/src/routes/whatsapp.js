@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { businessUnavailable, protect, requireFeature, workspace } from '../middleware/auth.js';
-import { ROLE_NAMES, TEMPLATE_FIELD_KEYS, WHATSAPP_TEAM_ROLES } from '../config/defaults.js';
+import { BUSINESS_ROLES, ROLE_NAMES, TEMPLATE_FIELD_KEYS } from '../config/defaults.js';
 import { canEditLead, canSeeCustomer, canSeeLead, isManager, isOwner } from '../lib/access.js';
 import { quotationSettingsOf } from '../lib/business.js';
 import { badRequest, forbidden, httpError, isId, notFound, str, wrap } from '../lib/http.js';
@@ -163,16 +163,16 @@ router.put('/templates/:templateId/fields', managersOnly, wrap(async (req, res) 
   return res.json({ fields: { blanks: entry.blanks, headerBlanks: entry.headerBlanks, savedAt: entry.savedAt } });
 }));
 
-// The people a member can message on WhatsApp from a lead: the one they report to first, then the
-// Business Admin and the Operational Managers. Someone without a mobile number is listed, unusable.
+// The team as contacts, for messaging someone of it about a lead: everyone active but the person themself.
+// Their manager and whoever reports to them come first, then by role. Someone without a mobile number is
+// listed, unusable. tie: 'manager' (they report to this one), 'report' (this one reports to them) or ''.
 router.get('/team', wrap(async (req, res) => {
-  const people = await User.find({ business: req.business._id, isActive: true, role: { $in: WHATSAPP_TEAM_ROLES }, _id: { $ne: req.user._id } })
-    .select('firstName lastName role phone').lean();
-  const mine = String(req.user.reportsTo || '');
-  const rank = (person) => (String(person._id) === mine ? 0 : person.role === 'business_admin' ? 1 : 2);
+  const people = await User.find({ business: req.business._id, isActive: true, _id: { $ne: req.user._id } }).select(`${PEOPLE} phone reportsTo`).lean();
+  const tie = (person) => (String(person._id) === String(req.user.reportsTo) ? 'manager' : String(person.reportsTo) === String(req.user._id) ? 'report' : '');
+  const rank = (person) => ({ manager: -2, report: -1 }[tie(person)] ?? BUSINESS_ROLES.indexOf(person.role));
   people.sort((a, b) => rank(a) - rank(b) || personName(a).localeCompare(personName(b)));
   return res.json({
-    team: people.map((person) => ({ _id: person._id, name: personName(person), role: person.role, roleName: ROLE_NAMES[person.role] || person.role, phone: person.phone || '', mine: String(person._id) === mine })),
+    team: people.map((person) => ({ _id: person._id, name: personName(person), role: person.role, roleName: ROLE_NAMES[person.role] || person.role, phone: person.phone || '', photo: person.photo || '', tie: tie(person) })),
   });
 }));
 
@@ -222,13 +222,13 @@ router.post('/lead/:id/send', wrap(async (req, res) => {
   if (!kind) throw badRequest('Choose what to send.');
   const customer = lead.customer;
   if (!customer) throw badRequest('This lead has no customer to message.');
-  // To a team member (their Business Admin or Operational Manager), or to the customer.
+  // To someone of the team, or to the customer.
   let member = null;
   if (body.teamMember) {
     member = isId(body.teamMember)
-      ? await User.findOne({ _id: body.teamMember, business: req.business._id, isActive: true, role: { $in: WHATSAPP_TEAM_ROLES } }).select('firstName lastName role phone email')
+      ? await User.findOne({ _id: body.teamMember, business: req.business._id, isActive: true }).select('firstName lastName role phone email')
       : null;
-    if (!member) throw badRequest('Choose the Business Admin or an Operational Manager of this business.');
+    if (!member) throw badRequest('Choose someone who is active in your team.');
     if (!customerNumber(member.phone)) throw badRequest(`${personName(member)} has no mobile number saved. Add it in Team, then try again.`);
   }
   const to = customerNumber(member ? member.phone : body.to || customer.whatsapp || customer.phone);

@@ -29,6 +29,12 @@ const platformSchema = new mongoose.Schema({
     userLimit: { type: Number, min: 1, default: 25 },
     leadLimit: { type: Number, min: 1, default: 10000 },
   },
+  // Who sends the link of "Forgot password?" to everyone (lib/passwordReset.js): an address of a business that has
+  // connected email. Until one is chosen, each business's own account sends it to its own people.
+  passwordEmail: {
+    business: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', default: null },
+    sender: { type: String, trim: true, lowercase: true, default: '' },
+  },
   gst: {
     provider: { type: String, enum: ['none', 'gstincheck', 'cashfree', 'custom'], default: 'none' },
     environment: { type: String, enum: ['production', 'sandbox'], default: 'production' },

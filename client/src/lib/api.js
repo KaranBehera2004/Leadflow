@@ -14,6 +14,8 @@ export class ApiError extends Error {
 }
 
 export const hasToken = () => Boolean(token);
+/** Where a person's profile photo is shown from (`photo`, as the API gives it with the person). */
+export const photoUrl = (photo) => `${BASE}/shared/photo/${photo}`;
 export const tz = () => new Date().getTimezoneOffset();
 export const onSessionExpired = (listener) => { expiredListeners.add(listener); return () => expiredListeners.delete(listener); };
 
@@ -116,6 +118,9 @@ export const api = {
   setupStatus: () => get('/auth/setup-status'),
   bootstrap: (body) => post('/auth/bootstrap', body),
   login: (email, password) => post('/auth/login', { email, password }),
+  forgotPassword: (email) => post('/auth/forgot-password', { email }),
+  openResetLink: (token) => post('/auth/reset-password/check', { token }),
+  resetPassword: (token, password) => post('/auth/reset-password', { token, password }),
   me: () => get('/auth/me'),
   updateMe: (body) => patch('/auth/me', body),
   changePassword: (body) => post('/auth/password', body),
@@ -124,6 +129,10 @@ export const api = {
     get: () => get('/platform'),
     update: (body) => patch('/platform', body),
     testGst: (gstin) => post('/platform/gst-test', { gstin }),
+    // Where the links of "Forgot password?" come from. chosen: { business, sender }, or null for each business's own.
+    passwordEmail: () => get('/platform/password-email'),
+    choosePasswordEmail: (chosen) => put('/platform/password-email', { chosen }),
+    testPasswordEmail: (chosen) => post('/platform/password-email/test', { chosen }),
     overview: () => get('/dashboard/platform', { tz: tz() }),
   },
   businesses: {
@@ -142,6 +151,13 @@ export const api = {
     update: (id, body, business) => patch(`/users/${id}`, body, { business }),
     handover: (id, business) => get(`/users/${id}/handover`, undefined, { business }),
     remove: (id, body, business) => request(`/users/${id}`, { method: 'DELETE', body, business }),
+  },
+  // Profile photos added in LeadFlow, as a picture file (lib/photo.js): the person's own, or a team member's.
+  photos: {
+    saveMine: (file) => request('/auth/me/photo', { method: 'PUT', file }),
+    removeMine: () => del('/auth/me/photo'),
+    save: (id, file, business) => request(`/users/${id}/photo`, { method: 'PUT', file, business }),
+    remove: (id, business) => del(`/users/${id}/photo`, { business }),
   },
   catalog: {
     get: (all = false) => get('/catalog', all ? { all: 1 } : undefined),
@@ -228,6 +244,12 @@ export const api = {
     send: (kind, id, body) => post(`/email/${kind}/${id}/send`, body),
     message: (id, check) => get(`/email/messages/${id}`, check ? { check: 1 } : undefined),
     forCustomer: (id) => get(`/email/customer/${id}`),
+  },
+  // The key HRMS reads this business with (Settings → HRMS). create answers with the key itself, once.
+  hrms: {
+    get: () => get('/hrms/key'),
+    create: () => post('/hrms/key'),
+    remove: () => del('/hrms/key'),
   },
   deletedLeads: {
     list: (query) => get('/deleted-leads', query),

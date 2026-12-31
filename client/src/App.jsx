@@ -3,11 +3,14 @@ import { Ban, Lock, LogOut, RefreshCw, SearchX } from 'lucide-react';
 import { api, getBusinessId, hasToken, onSessionExpired, setBusinessId, setToken } from './lib/api';
 import { AppContext, ConfirmProvider, ToastProvider, useToast } from './lib/context';
 import { applyAccent } from './lib/meta';
+import { mobileNumber } from './lib/phone';
 import { approvalOff } from './lib/quotation';
 import { navigate, useRoute } from './lib/router';
+import MyProfile from './components/MyProfile';
 import { NoWorkspace, Sidebar, Topbar, catalogNavLabel } from './components/Shell';
 import { Button, EmptyState, Spinner } from './components/ui';
 import Login from './pages/Login';
+import PasswordReset from './pages/PasswordReset';
 import Dashboard from './pages/Dashboard';
 import Leads from './pages/Leads';
 import FollowUps from './pages/FollowUps';
@@ -66,6 +69,7 @@ function Root() {
   const [booting, setBooting] = useState(Boolean(user));
   const [navOpen, setNavOpen] = useState(false);
   const [composer, setComposer] = useState(null);
+  const [resetEmail, setResetEmail] = useState(''); // whose password was just changed, for the sign-in page
   const [dataVersion, setDataVersion] = useState(0);
 
   const setUser = useCallback((next) => {
@@ -197,15 +201,29 @@ function Root() {
   const titles = {
     dashboard: 'Dashboard', leads: 'Leads', followups: 'Follow-ups', customers: 'Customers', catalog: catalogNavLabel(business),
     team: 'Team', discounts: 'Discount approvals', reports: 'Reports', settings: 'Settings', quotations: 'Quotations', quote: 'Quotation', 'quotation-design': 'Quotation design',
+    'forgot-password': 'Forgot password', 'reset-password': 'New password',
     admin: { businesses: 'Businesses', settings: 'Platform settings', 'deleted-leads': 'Deleted leads' }[route.id] || 'Platform overview',
   };
+  // Opened from the email of "Forgot password?", also by someone who is signed in here.
+  const resetting = route.page === 'reset-password';
   const title = titles[route.page] || '';
   useEffect(() => { document.title = title ? `${title} · ${platform.appName}` : platform.appName; }, [title, platform.appName]);
 
-  if (!user) return <Login onSignedIn={onSignedIn} />;
+  if (resetting) {
+    return (
+      <PasswordReset token={route.id} onSaved={(email) => {
+        setResetEmail(email);
+        signOut('', true);
+        navigate('/reset-password', { replace: true }); // the used link leaves the address bar
+      }} />
+    );
+  }
+  if (!user || route.page === 'forgot-password') return <Login onSignedIn={onSignedIn} email={resetEmail} />;
   if (booting) return <div className="boot"><Spinner label="Opening your workspace…" /></div>;
 
   const isSuper = user.role === 'super_admin';
+  // Everyone in a team has a mobile number: who has none adds it before anything else opens.
+  const incomplete = !isSuper && !mobileNumber(user.phone);
   const page = () => {
     if (route.page === 'admin') {
       if (!isSuper) return <Blocked icon={Lock} title="Super Admin only" text="This part of the app is for the platform owner." />;
@@ -248,9 +266,10 @@ function Root() {
         <Sidebar open={navOpen} onClose={() => setNavOpen(false)} path={route.path} />
         <div className="main" ref={mainRef}>
           <Topbar onMenu={() => setNavOpen(true)} title={title} />
-          <main className="page" key={business?._id || 'platform'}>{page()}</main>
+          <main className="page" key={business?._id || 'platform'}>{!incomplete && page()}</main>
         </div>
-        {composer && business && <LeadComposer {...composer} onClose={() => setComposer(null)} />}
+        {composer && business && !incomplete && <LeadComposer {...composer} onClose={() => setComposer(null)} />}
+        {incomplete && <MyProfile required />}
       </div>
     </AppContext.Provider>
   );

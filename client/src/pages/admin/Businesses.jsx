@@ -4,6 +4,7 @@ import { api } from '../../lib/api';
 import { useApp, useToast } from '../../lib/context';
 import { count, dateLong, inr, inrCompact, personName, relative } from '../../lib/format';
 import { FEATURES, ROLE_LABELS, RULES, SUBSCRIPTION_LABELS } from '../../lib/meta';
+import { mobileProblem } from '../../lib/phone';
 import { navigate } from '../../lib/router';
 import { BusinessMark } from '../../components/Brand';
 import { SwitchList } from '../../components/editors';
@@ -41,6 +42,8 @@ function CreateBusinessModal({ onClose, onCreated }) {
   const save = async () => {
     if (!form.name.trim()) { setError('Enter the business name.'); return; }
     if (withAdmin && (!admin.firstName.trim() || !admin.email.trim())) { setError('Enter the Business Admin\'s name and email, or untick that section.'); return; }
+    const phoneProblem = withAdmin && mobileProblem(admin.phone, 'Enter the Business Admin\'s mobile number.');
+    if (phoneProblem) { setError(phoneProblem); return; }
     setSaving(true);
     setError('');
     try {
@@ -118,8 +121,8 @@ function CreateBusinessModal({ onClose, onCreated }) {
           <div className="form-grid two">
             <Input label="First name" required value={admin.firstName} onChange={(event) => setAdminField({ firstName: event.target.value })} />
             <Input label="Last name" value={admin.lastName} onChange={(event) => setAdminField({ lastName: event.target.value })} />
-            <Input label="Email" type="email" required value={admin.email} autoComplete="off" onChange={(event) => setAdminField({ email: event.target.value })} />
-            <Input label="Mobile" value={admin.phone} inputMode="tel" onChange={(event) => setAdminField({ phone: event.target.value })} />
+            <Input label="Mobile number" required value={admin.phone} inputMode="tel" autoComplete="off" placeholder="98765 43210" onChange={(event) => setAdminField({ phone: event.target.value })} />
+            <Input label="Email ID" type="email" required value={admin.email} autoComplete="off" onChange={(event) => setAdminField({ email: event.target.value })} />
             <Input label="Password" className="span-2" type={showPassword ? 'text' : 'password'} value={admin.password} inputClassName="mono" autoComplete="new-password"
               hint="Share it with them; they can change it after signing in."
               onChange={(event) => setAdminField({ password: event.target.value })}
@@ -266,7 +269,7 @@ function ManageDrawer({ id, onClose, onChanged }) {
                     <tbody>
                       {data.members.map((item) => (
                         <tr key={item._id} className={cx(!item.isActive && 'inactive')}>
-                          <td><span className="member-cell"><Avatar name={personName(item)} size="sm" /><span><strong>{personName(item)}</strong><small>{item.email}</small></span></span></td>
+                          <td><span className="member-cell"><Avatar name={personName(item)} photo={item.photo} size="sm" /><span><strong>{personName(item)}</strong><small>{item.email}</small></span></span></td>
                           <td><Badge tone={item.role === 'business_admin' ? 'accent' : item.role === 'admin' ? 'info' : 'neutral'}>{ROLE_LABELS[item.role]}</Badge>{!item.isActive && <Badge tone="danger" className="ml-1">Inactive</Badge>}</td>
                           <td className="muted">{item.lastLoginAt ? relative(item.lastLoginAt) : 'Never'}</td>
                           <td className="actions-cell"><span className="row-actions">

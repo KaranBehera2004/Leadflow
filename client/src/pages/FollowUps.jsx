@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { AlarmClock, CalendarCheck2, CalendarClock, CalendarOff, CalendarRange, CheckCheck, Mail, MessageCircle, Phone } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useToast } from '../lib/context';
-import { count, customerName, followUpState, followUpText, inr, leadNo, personName, relative } from '../lib/format';
+import { count, customerName, followUpState, followUpText, inr, leadNo, personName, relative, showNumber } from '../lib/format';
 import { emailReady } from '../lib/email';
 import { navigate } from '../lib/router';
 import { ActivityComposer } from '../components/Activity';
 import EmailSend from '../components/EmailSend';
 import WhatsAppCall from '../components/WhatsAppCall';
-import WhatsAppSend, { showNumber, whatsappReady } from '../components/WhatsAppSend';
+import WhatsAppSend, { whatsappReady } from '../components/WhatsAppSend';
 import { Avatar, Button, EmptyState, Modal, Notice, PageHeader, PriorityBadge, Segmented, Spinner, StagePill, cx } from '../components/ui';
 import LeadDetail from './LeadDetail';
 
@@ -125,7 +125,7 @@ export default function FollowUps() {
                       <StagePill stage={stageOf(lead.stage)} size="sm" />
                       {lead.priority === 'hot' && <PriorityBadge priority="hot" />}
                       {lead.value > 0 && <span className="fi-value">{inr(lead.value)}</span>}
-                      {permissions.isManager && lead.assignedTo && <Avatar name={personName(lead.assignedTo)} size="xs" />}
+                      {permissions.isManager && lead.assignedTo && <Avatar name={personName(lead.assignedTo)} photo={lead.assignedTo.photo} size="xs" />}
                     </div>
                     <div className="fi-actions">
                       {phone && (canCall

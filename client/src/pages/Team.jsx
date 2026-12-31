@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pencil, Plus, ShieldCheck, Trash2, UserRoundCog, UsersRound } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp } from '../lib/context';
-import { count, dateLong, inr, personName, relative } from '../lib/format';
+import { count, dateLong, inr, personName, relative, showNumber } from '../lib/format';
 import { ROLE_INFO, ROLE_LABELS } from '../lib/meta';
 import { DeleteMemberModal, MemberModal } from '../components/MemberModal';
 import { Avatar, Badge, Button, EmptyState, IconButton, Notice, PageHeader, Spinner, cx } from '../components/ui';
@@ -63,7 +63,7 @@ export default function Team() {
         {managers.map((manager) => {
           const reports = data.users.filter((member) => String(member.reportsTo?._id || member.reportsTo) === manager._id);
           return <div className="card manager-team" key={manager._id}>
-            <div className="member-cell"><Avatar name={personName(manager)} /><span><strong>{personName(manager)}</strong><small>Operational Manager · {reports.filter((member) => member.isActive).length} active members</small></span></div>
+            <div className="member-cell"><Avatar name={personName(manager)} photo={manager.photo} /><span><strong>{personName(manager)}</strong><small>Operational Manager · {reports.filter((member) => member.isActive).length} active members</small></span></div>
             <div className="manager-team-actions"><Button variant="ghost" size="sm" onClick={() => setManagerFilter(managerFilter === manager._id ? '' : manager._id)}>{managerFilter === manager._id ? 'Show all' : 'View team'}</Button>
               {roles.includes('agent') && <Button variant="secondary" size="sm" icon={Plus} disabled={!seatsLeft && !permissions.isOwner} onClick={() => setEditing({ member: null, reportsTo: manager._id })}>Add member</Button>}</div>
           </div>;
@@ -87,7 +87,7 @@ export default function Team() {
                     <tr key={member._id} className={cx(!member.isActive && 'inactive')}>
                       <td>
                         <span className="member-cell">
-                          <Avatar name={personName(member)} />
+                          <Avatar name={personName(member)} photo={member.photo} />
                           <span>
                             <strong>{personName(member)}{member._id === user._id && <span className="muted"> (you)</span>}</strong>
                             <small>{member.email}</small>
@@ -99,7 +99,8 @@ export default function Team() {
                         {member.role === 'agent' && <small className="reporting-label">{personName(managers.find((manager) => manager._id === String(member.reportsTo?._id || member.reportsTo))) || 'Manager not assigned'}</small>}
                         {!member.isActive && <Badge tone="danger" className="ml-1">Inactive</Badge>}
                       </td>
-                      <td className="nowrap">{member.phone || <span className="muted">—</span>}</td>
+                      <td className="nowrap">{member.phone ? showNumber(member.phone) || member.phone
+                        : canChange && member.isActive ? <button type="button" className="link-btn" onClick={() => setEditing({ member })}>Add number</button> : <span className="muted">—</span>}</td>
                       <td className="num">{count(member.stats?.open)}</td>
                       <td className="num">{inr(member.stats?.openValue)}</td>
                       <td className="num">{member.stats?.won ? <>{inr(member.stats.wonValue)}<span className="muted"> · {member.stats.won}</span></> : <span className="muted">—</span>}</td>

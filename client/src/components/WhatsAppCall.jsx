@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, CheckCheck, MessageCircle, Mic, MicOff, PhoneCall, PhoneOff, RefreshCw } from 'lucide-react';
 import { api } from '../lib/api';
-import { customerName } from '../lib/format';
-import { showNumber } from './WhatsAppSend';
+import { customerName, showNumber } from '../lib/format';
 import { Avatar, Button, Modal, Notice, Select, cx } from './ui';
 
 // A WhatsApp voice call to a customer, spoken from this browser through the business's connected

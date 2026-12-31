@@ -20,7 +20,7 @@ function DeletedBy({ lead }) {
   const name = personName(lead.deletedBy) || 'Former member';
   return (
     <span className="person-cell">
-      <Avatar name={name} size="xs" />
+      <Avatar name={name} photo={lead.deletedBy?.photo} size="xs" />
       <span className="dl-person">
         {name}
         {lead.deletedBy?.role && <small>{ROLE_LABELS[lead.deletedBy.role] || lead.deletedBy.role}</small>}

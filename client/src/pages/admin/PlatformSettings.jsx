@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, FlaskConical, Palette, ReceiptText, Server, SlidersHorizontal, XCircle } from 'lucide-react';
+import { CheckCircle2, FlaskConical, KeyRound, Palette, ReceiptText, Send, Server, SlidersHorizontal, XCircle } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApp, useToast } from '../../lib/context';
-import { count } from '../../lib/format';
+import { showSender } from '../../lib/email';
+import { count, namesText } from '../../lib/format';
 import { cleanGstin } from '../../lib/gstin';
 import { ACCENTS, FEATURES, RULES } from '../../lib/meta';
 import { navigate } from '../../lib/router';
@@ -13,6 +14,7 @@ const TABS = [
   { id: 'branding', label: 'Branding', icon: Palette },
   { id: 'defaults', label: 'New business defaults', icon: SlidersHorizontal },
   { id: 'gst', label: 'GST lookup', icon: ReceiptText },
+  { id: 'passwords', label: 'Password emails', icon: KeyRound },
   { id: 'system', label: 'System & database', icon: Server },
 ];
 
@@ -220,6 +222,72 @@ function GstLookup({ platform, onSaved }) {
   );
 }
 
+// Who sends the links of "Forgot password?" (server lib/passwordReset.js): each business its own, or one address for
+// everyone. A Super Admin has no business, so their own link needs an address chosen here.
+const senderKey = (business, address) => `${business}|${address}`;
+
+function PasswordEmails() {
+  const toast = useToast();
+  const [view, setView] = useState(null);
+  const [picked, setPicked] = useState(''); // '': each business's own email
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+
+  const show = ({ passwordEmail }) => {
+    const { chosen } = passwordEmail;
+    setView(passwordEmail);
+    setPicked(chosen ? senderKey(chosen.business, chosen.sender) : '');
+  };
+  useEffect(() => { api.platform.passwordEmail().then(show).catch((err) => setError(err.message)); }, []);
+  if (!view) return error ? <Notice tone="danger">{error}</Notice> : <Spinner />;
+
+  const { chosen, lost, choices, without } = view;
+  const choice = choices.find((item) => senderKey(item.business, item.email) === picked);
+  const body = choice ? { business: choice.business, sender: choice.email } : null;
+  const run = async (name, work) => {
+    setBusy(name);
+    setError('');
+    try { await work(); } catch (err) { setError(err.message); } finally { setBusy(''); }
+  };
+  const save = () => run('save', async () => {
+    show(await api.platform.choosePasswordEmail(body));
+    toast(choice ? `Saved. The links now come from ${choice.email}` : 'Saved. Each business sends its own links');
+  });
+  const test = () => run('test', async () => {
+    const { to } = await api.platform.testPasswordEmail(body);
+    toast(`Test sent to ${to}`);
+  });
+  const [tone, state] = chosen ? ['success', 'Works for everyone'] : choices.length ? ['warning', 'Works for some'] : ['neutral', 'Not set up'];
+
+  return (
+    <Card title="Password emails" subtitle="“Forgot password?” on the sign-in page emails a link to choose a new password. It works once, for 30 minutes."
+      actions={<Badge tone={tone} dot>{state}</Badge>}>
+      {!choices.length ? (
+        <Notice title="No business can send email yet">
+          Open one under Businesses → Open workspace, then connect Brevo in Settings → Email. Until then the sign-in page tells people to ask their Business Admin for a new password.
+        </Notice>
+      ) : (
+        <>
+          {!chosen && (
+            <Notice tone="warning" title={lost ? 'The address you chose cannot send any more' : 'Some people get no link yet'}>
+              {lost && 'Its email was disconnected or switched off. '}
+              Until you choose {lost ? 'another address' : 'an address'}, no link goes to Super Admins{without.length > 0 && ` or to the people of ${namesText(without)}`}.
+            </Notice>
+          )}
+          <Select label="Send the links from" value={picked} onChange={(event) => { setPicked(event.target.value); setError(''); }}
+            hint={choice ? 'It sends the link for everyone, you included. Use your own company’s address: whoever can open its Brevo account can read the links.' : 'People get the link from the email their own business has connected.'}
+            options={[{ value: '', label: 'Each business’s own email' }, ...choices.map((item) => ({ value: senderKey(item.business, item.email), label: showSender(item), group: item.of }))]} />
+          {error && <Notice tone="danger">{error}</Notice>}
+          <div className="save-bar">
+            <Button variant="secondary" icon={Send} onClick={test} loading={busy === 'test'} disabled={!choice || busy === 'save'}>Send me a test</Button>
+            <Button onClick={save} loading={busy === 'save'} disabled={busy === 'test'}>Save</Button>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function System({ system }) {
   const { database } = system;
   const atlas = database.kind === 'atlas';
@@ -269,13 +337,14 @@ export default function PlatformSettings() {
 
   return (
     <div className="platform-settings">
-      <PageHeader title="Platform settings" subtitle="Branding, defaults for new businesses, GST lookup and the database" />
+      <PageHeader title="Platform settings" subtitle="Branding, defaults for new businesses, GST lookup, password emails and the database" />
       <Tabs value={tab} onChange={(id) => navigate(`/admin/settings?tab=${id}`, { replace: true })} tabs={TABS} />
       {error ? <Notice tone="danger">{error}</Notice> : !data ? <Spinner /> : (
         <div className="stack">
           {tab === 'branding' && <Branding platform={data.platform} onSaved={saved} />}
           {tab === 'defaults' && <Defaults platform={data.platform} onSaved={saved} />}
           {tab === 'gst' && <GstLookup platform={data.platform} onSaved={saved} />}
+          {tab === 'passwords' && <PasswordEmails />}
           {tab === 'system' && <System system={data.system} />}
         </div>
       )}

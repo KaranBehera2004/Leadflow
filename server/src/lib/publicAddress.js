@@ -42,3 +42,12 @@ const opensForAll = (site) => site.startsWith('https://') && originAllowed(site)
 
 /** The address of the screens, for a button in an email: the site this request came from, else one in CLIENT_URL. */
 export const siteAddress = (req) => [cleanOrigin(req.get('origin')), ...listedSites()].find(opensForAll) || HOME;
+
+/**
+ * Where the link of "Forgot password?" opens: the screens it was asked from. When LeadFlow runs on someone's own
+ * computer that is there too, so it can be tried out; the live server never sends anyone to such an address.
+ */
+export function askedFrom(req) {
+  const origin = cleanOrigin(req.get('origin'));
+  return THIS_COMPUTER.test(origin) && !publicAddress(req) ? origin : siteAddress(req);
+}

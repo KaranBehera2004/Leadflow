@@ -9,7 +9,7 @@ OBD and more) and the quote, with GST, is worked out for them.
 
 | Role | Sees and does |
 | --- | --- |
-| **Super Admin** | Every business. Creates businesses, sets each one's plan, limits, features and access rules, branding, the GST lookup provider and the defaults for new businesses. Can open any business and work inside it. |
+| **Super Admin** | Every business. Creates businesses, sets each one's plan, limits, features and access rules, branding, the GST lookup provider, the address password emails come from and the defaults for new businesses. Can open any business and work inside it. |
 | **Business Admin** | Everything in their business: team, settings, lead stages, catalog and prices, reports, every lead and customer. |
 | **Operational Manager** | Add and manage their own Agents / Employees, see their team's leads and customers, and approve or reject team discounts. Multiple managers are supported within a business. |
 | **Admin** | Works every lead and customer, assigns leads, adds Agents. |
@@ -18,7 +18,10 @@ OBD and more) and the quote, with GST, is worked out for them.
 ## What is in it
 
 - **Reporting teams**: add Operational Managers in **Team**, then use **Add member** on a manager's card. Choose **New account** to create a login, or **Existing agent** to assign an active Agent / Employee who already has an account. The Business Admin also has an **Add existing agent** shortcut in Team. Existing agents keep their email, password and leads, and assigning them uses no extra seat. The Business Admin can transfer employees between managers; pending discount requests follow the employee. Existing unassigned Agents keep working and can also be assigned from **Team → Edit**. Move a manager's members before deactivating or changing that manager's role.
-- **Change a member's email or delete a member**: in **Team**, the pencil opens the member, whose **Email** can be changed (the new one must be free; they sign in with it from then on, and an open session keeps working). The bin, or **Delete member** in the same window, deletes them: choose who takes over their open leads and customers (their own manager is suggested, or *No one*), and for an Operational Manager, which manager their Agents / Employees move to. A deleted member cannot sign in, frees their seat and email, and disappears from Team and every list; their name stays on past lead history and on won and lost leads, and each moved lead notes the change. Nobody deletes themself or the only active Business Admin; an Operational Manager deletes only their own agents and hands work only within their team. The Super Admin can do the same from **Businesses → Manage → Team**. To stop someone signing in for a while instead, switch **Account active** off.
+- **Mobile number and email ID are mandatory** for everyone in a team, and for a new business's first Business Admin. An Indian number is 10 digits (0, 91 or +91 in front is taken off); another country's starts with + and its code. Who has no number yet, from before it was mandatory, gets **Complete your profile** when they open LeadFlow and goes on once it is saved. Team shows **Add number** for them. The rule is one file, kept the same on both sides: `server/src/lib/phone.js` and `client/src/lib/phone.js`.
+- **My profile** (a person's own name at the top right): their photo, name, mobile number and email ID. A new email ID needs their current password, and is what they sign in with from then on.
+- **Photos**: a person adds their own in **My profile**; the Business Admin and managers add one for a member in **Team** (pencil, or **Add member**). The browser cuts it to a square of 512 dots before it is sent. A photo added in LeadFlow is shown before the one from HRMS (below), which comes back when it is removed.
+- **Change a member's email or delete a member**: in **Team**, the pencil opens the member, whose **Email ID** can be changed (the new one must be free; they sign in with it from then on, and an open session keeps working). The bin, or **Delete member** in the same window, deletes them: choose who takes over their open leads and customers (their own manager is suggested, or *No one*), and for an Operational Manager, which manager their Agents / Employees move to. A deleted member cannot sign in, frees their seat and email, and disappears from Team and every list; their name stays on past lead history and on won and lost leads, and each moved lead notes the change. Nobody deletes themself or the only active Business Admin; an Operational Manager deletes only their own agents and hands work only within their team. The Super Admin can do the same from **Businesses → Manage → Team**. To stop someone signing in for a while instead, switch **Account active** off.
 - **Discount approval before quotation**: line discounts, total discounts, reduced catalog prices and negotiated plan rates automatically enter **Discount approvals** when saved. Under **Customer rates**, enter the final wallet/message/calling rate next to its read-only standard rate; the saving is calculated automatically (for example ₹1 → ₹0.95/message shows 5% off). Usage rates are separate from the monthly plan rental, and support fractions of a paise. Plan and total discounts still support % and ₹. The reporting Operational Manager or Business Admin approves or rejects a member's request; managers' own requests go to the Business Admin. Business Admin discounts record their authorisation immediately. Rejection requires a reason. Until approval, the server blocks quotation creation, preview, finalisation, PDF download, WhatsApp quotation sharing and moving into quotation/later stages. Changing approved pricing requires approval again, even if quotation approval is switched off. Decisions are recorded in lead activity.
 
 - **Dashboard**: pick **Today**, **7 days**, **This month** or **This year** (remembered on each browser). Four headline numbers — new leads, orders won (value, count, average), open pipeline and win rate — each with the same figure for the span before ("Last month, same days: …"). Below: new leads and orders won side by side over time (hover for the day's won value, or switch to a table), open leads by stage, **Team performance** (everyone, or just Agents, Operational Managers or Admins: open leads, pipeline value, new leads, orders won, win rate, overdue follow-ups, last sign-in, and an *Unassigned* row), one card per **Operational Manager** with their agents added up, **Needs attention** (quotations to approve or sent back, approved ones ready to send, discount requests, overdue and today's follow-ups, leads with no owner), follow-ups, recent orders, recent leads, lead sources and most quoted products. An Agent sees only their own numbers; an Operational Manager sees themself and their team.
@@ -99,7 +102,9 @@ The Super Admin's **Platform settings → System & database** page shows which d
 2. As Super Admin, go to **Businesses → New business**, name it ImpactVibes, choose **JustConnect catalog** as the starting point, and create its Business Admin (a password is generated for you to share).
 3. The Business Admin signs in, checks **Settings** (business profile, GSTIN), **Quotation design** (bank account, terms) and adds Admins and Agents under **Team**.
 
-Forgot a password? Under **Team → edit**, a Business Admin can set a new one for anyone in the business, and an Admin for Agents. The Super Admin can do the same from **Businesses → Manage → Team**. For the Super Admin's own password (or anyone's), run this in this folder. It asks for the new password and changes it in the database that `MONGO_URI` points to:
+**Forgot a password?** **Forgot password?** on the sign-in page emails a link to choose a new one (see [Password emails](#password-emails)). Without email, a Business Admin can set a new password under **Team → edit** for anyone in the business, an Admin for Agents, and the Super Admin from **Businesses → Manage → Team**.
+
+When nothing else is possible, for example for the only Super Admin, run this in this folder. It asks for the new password and changes it in the database that `MONGO_URI` points to:
 
 ```powershell
 npm.cmd run reset-password -- you@example.com
@@ -144,7 +149,7 @@ A business sends WhatsApp from LeadFlow through its JustConnect WhatsApp account
 
 1. In the WhatsApp app, **Integrations → API keys**: make a key with *Add and update customers*, *Read templates* and *Send messages*, limited to the number to send from.
 2. In LeadFlow, the Business Admin pastes it in **Settings → WhatsApp** and picks the **Send from** number. The key is stored encrypted and never shown again.
-3. Whoever may change a lead sees **WhatsApp** on it, with three tabs: **Message**, **Template** (an approved template with its blanks filled in) and **Quotation** (only once the quotation is approved; a draft or one waiting for approval says so). **To** lists every number saved on the customer (WhatsApp, mobile, alternate and the **Business numbers** added in the customer form), then **Your team** — the person's own manager first, then the Business Admin and the Operational Managers (someone without a mobile number in Team is shown but can't be picked) — or takes another number. A team message is noted on the lead with the person's name and role. An approved quotation also has **WhatsApp** on its card and **Send on WhatsApp** in the studio. Once sent, the window shows a green tick with what went, to which number, from which, and when.
+3. Whoever may change a lead sees **WhatsApp** on it, with three tabs: **Message**, **Template** (an approved template with its blanks filled in) and **Quotation** (only once the quotation is approved; a draft or one waiting for approval says so). **Send to** has three separate choices. **Customer** lists every number saved on the customer (WhatsApp, mobile, alternate and the **Business numbers** added in the customer form). **Team member** lists everyone active in the team, with their photo and number: the person's own manager first, then their own members, the Business Admin, the managers and the Agents (someone without a mobile number is shown but can't be picked), with a search box in a larger team. **Other number** takes one typed in. A team message is noted on the lead with the person's name and role. An approved quotation also has **WhatsApp** on its card and **Send on WhatsApp** in the studio. Once sent, the window shows a green tick with what went, to which number, from which, and when.
 
 WhatsApp allows free messages and the PDF only within 24 hours after the customer last messaged the number. After that the window switches to templates; for a quotation, a template with a **Document** heading carries the PDF through a signed link that works for 7 days (`/api/v1/shared/quotations/…`). Templates are made in the WhatsApp app and appear in LeadFlow once approved, only for the number they were made for (a template of another WhatsApp account is never offered). The Template tab also lists templates with a Document heading, which send the approved quotation PDF.
 
@@ -180,7 +185,31 @@ The round picture beside the sender's name is not part of the email: the mail se
 
 **Delivery.** Every email is kept with its lead or customer and shows whether it was delivered, opened or clicked, or why it did not arrive; an address it did not reach also gets a line in the lead's history. On a public https address (Render) LeadFlow asks Brevo by itself to report to `/api/v1/shared/email-events/…`; on your own computer it asks Brevo when someone opens the email in LeadFlow. When Brevo does not answer during sending, the email shows *Not confirmed*, and the same window never sends it twice.
 
-Test it with `npm run test:email` and `npm run test:new-lead` in `server/`: they need a local MongoDB on port 27029, use a stand-in for Brevo and send nothing.
+### Password emails
+
+**Forgot password?** on the sign-in page works like in the WhatsApp app: the person types the email they sign in with, gets a link, and chooses a new password.
+
+- The link works once, for 30 minutes. Asking again ends the older one, and so does a change of the person's password or email. Only a hash of the link is kept.
+- The new password has 8 to 64 characters, with an uppercase letter, a lowercase letter, a number and a special character. Saving it signs the person out on every device.
+- The page says the same whether the email has an account or not. One address can be asked for three times in half an hour.
+- The link opens the site it was asked from. A server on a public https address never makes a link to `localhost`.
+
+**Who sends it.** The Super Admin chooses one address for everyone in **Platform settings → Password emails**, and can send themselves a test there. Until then each business's own connected email sends the links of its people, and nobody else gets one: not the Super Admin, and not the people of a business without email. Choose an address of your own company, because whoever can open its Brevo account can read the links. While no business has connected email, the sign-in page tells people to ask their Business Admin.
+
+Test all this with `npm run test:email`, `npm run test:new-lead` and `npm run test:password` in `server/`: they need a local MongoDB on port 27029, use a stand-in for Brevo and send nothing.
+
+## HRMS
+
+HRMS (JustConnect HR) can show each employee's leads, follow-ups, quotations, customers and activity on their page there. HRMS reads them from here. In return it gives the team its profile photos, and nothing else.
+
+1. The Business Admin opens **Settings → HRMS** and presses **Create key**. The key is shown once; only a hash of it is kept.
+2. In HRMS: **Setup & Configuration → Integrations & API → LeadFlow → Connect**, paste the key, and check in **People** which employee each person here is.
+
+**Profile photos.** Everyone HRMS matched with an employee shows the photo they have there: in the top bar, Team, the dashboard and wherever a person has a circle. The Business Admin can be the owner of HRMS, who has a photo there too. HRMS sends a photo after connecting and whenever it changes; people without one keep their initials. A photo added in LeadFlow itself is shown instead, and the one from HRMS stays kept under it. Photos are in the `memberphotos` collection and are shown from `/shared/photo/:link`, an address that cannot be guessed and is new with every photo.
+
+The key reads its own business and sends those photos; it can change nothing else (`server/src/routes/hrms.js`). **Make a new key** and **Remove key** stop the old one straight away, and **Remove key** takes the photos from HRMS away too; the ones added in LeadFlow stay.
+
+Test it with `npm run test:hrms` in `server/`, and photos, mandatory details and the team contacts with `npm run test:profile` (a local MongoDB on port 27029).
 
 ## API
 
@@ -188,15 +217,16 @@ All routes are under `/api/v1`. Every call except sign-in needs `Authorization: 
 
 | Area | Routes |
 | --- | --- |
-| Sign-in | `POST /auth/login`, `GET /auth/setup-status`, `POST /auth/bootstrap`, `GET·PATCH /auth/me`, `POST /auth/password` |
-| Platform (Super Admin) | `GET·PATCH /platform`, `POST /platform/gst-test`, `GET·POST /businesses`, `GET·PATCH /businesses/:id` |
-| Business | `GET·PATCH /settings`, `GET·POST /users`, `PATCH·DELETE /users/:id` (`email` changes the sign-in; DELETE takes `moveTo` and, for a manager, `moveTeamTo`), `GET /users/:id/handover` |
+| Sign-in | `POST /auth/login`, `GET /auth/setup-status`, `POST /auth/bootstrap`, `GET·PATCH /auth/me` (a new `email` takes `currentPassword`), `PUT·DELETE /auth/me/photo` (the picture itself, up to 5 MB), `POST /auth/password`; forgotten password, no sign-in: `POST /auth/forgot-password`, `POST /auth/reset-password/check`, `POST /auth/reset-password` |
+| Platform (Super Admin) | `GET·PATCH /platform`, `POST /platform/gst-test`, `GET·PUT /platform/password-email`, `POST /platform/password-email/test`, `GET·POST /businesses`, `GET·PATCH /businesses/:id` |
+| Business | `GET·PATCH /settings`, `GET·POST /users`, `PATCH·DELETE /users/:id` (`email` changes the sign-in; DELETE takes `moveTo` and, for a manager, `moveTeamTo`), `PUT·DELETE /users/:id/photo`, `GET /users/:id/handover` |
 | Catalog | `GET /catalog`, `POST /catalog/products`, `PUT·PATCH·DELETE /catalog/products/:id`, `POST /catalog/reorder`, `POST /catalog/template` |
 | Customers | `GET·POST /customers`, `GET·PATCH·DELETE /customers/:id`, `GET /gst/:gstin` |
 | Leads | `GET·POST /leads`, `GET /leads/export`, `GET·PATCH·DELETE /leads/:id`, `POST /leads/:id/activities` |
 | Deleted leads (Super Admin) | `GET /deleted-leads`, `GET /deleted-leads/count`, `GET /deleted-leads/:id`, `POST /deleted-leads/restore`, `POST /deleted-leads/purge` |
-| WhatsApp | `GET·PATCH·DELETE /whatsapp`, `POST /whatsapp/connect`, `POST /whatsapp/check`, `GET /whatsapp/templates`, `PUT /whatsapp/templates/:templateId/fields`, `GET /whatsapp/team`, `POST /whatsapp/lead/:id/send` (`teamMember` sends to a Business Admin or Operational Manager); no sign-in: `GET /shared/quotations/:token` |
+| WhatsApp | `GET·PATCH·DELETE /whatsapp`, `POST /whatsapp/connect`, `POST /whatsapp/check`, `GET /whatsapp/templates`, `PUT /whatsapp/templates/:templateId/fields`, `GET /whatsapp/team`, `POST /whatsapp/lead/:id/send` (`teamMember` sends to anyone active in the team); no sign-in: `GET /shared/quotations/:token` |
 | Email | `GET·PATCH·DELETE /email`, `POST /email/connect`, `POST /email/check`, `GET /email/senders`, `PUT /email/templates`, `PUT·DELETE /email/logo`, `POST /email/test`, `POST /email/lead/:id/send`, `POST /email/customer/:id/send`, `GET /email/messages/:id` (`?check=1` asks Brevo what happened), `GET /email/customer/:id`, `GET /email/new-lead` (an example of the new lead email); no sign-in: `POST /shared/email-events/:business/:token`, `GET /shared/email-logo/:id.png` |
+| HRMS | `GET·POST·DELETE /hrms/key` (Business Admin). With that key instead of a sign-in: `GET /hrms/me`, `GET /hrms/members`, `GET /hrms/members/:id`, `GET /hrms/members/:id/leads·follow-ups·quotations·customers·activity`, `GET /hrms/members/:id/leads/:leadId`, `PUT·DELETE /hrms/members/:id/photo` (`?version=`), `DELETE /hrms/photos`; no sign-in: `GET /shared/photo/:link` |
 | Quotations | `GET /quotations`, `GET /quotations/summary`, `POST·PATCH /quotations/lead/:id`, `POST /quotations/lead/:id/submit·approve·changes·withdraw·revise·preview`, `GET /quotations/lead/:id/pdf`, `POST /quotations/design-preview`, `GET·PUT·DELETE /quotations/assets/:kind` |
 | Dashboards | `GET /dashboard`, `GET /dashboard/reports`, `GET /dashboard/platform` |
 

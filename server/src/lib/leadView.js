@@ -1,5 +1,5 @@
 // A lead as the screens get it: its customer, owner, creator, activity people and quotation people filled in.
-export const PEOPLE = 'firstName lastName role reportsTo';
+export const PEOPLE = 'firstName lastName role reportsTo photo';
 
 export async function populateLead(lead) {
   await lead.populate([

@@ -20,7 +20,7 @@ import WhatsAppSend, { whatsappReady } from '../components/WhatsAppSend';
 import WhatsAppCall from '../components/WhatsAppCall';
 import { DiscountApproval, discountBlocked } from '../components/DiscountApproval';
 import {
-  Badge, Button, Card, Drawer, EmptyState, IconButton, Input, Menu, Modal, Notice, PriorityBadge, Spinner, StatusBadge, Tabs, TextArea, cx,
+  Avatar, Badge, Button, Card, Drawer, EmptyState, IconButton, Input, Menu, Modal, Notice, PriorityBadge, Spinner, StatusBadge, Tabs, TextArea, cx,
 } from '../components/ui';
 
 export const typeLabel = (business, type) => (type === 'catalog' ? business.catalogSettings?.label || 'Products' : business.catalogSettings?.otherLabel || 'Others');
@@ -688,7 +688,7 @@ export default function LeadDetail({ id, onClose, onChanged }) {
                   </div>
                   <div>
                     <dt>Owner</dt>
-                    <dd>{permissions.canAssign ? (
+                    <dd className={cx(owner && 'deal-owner')}>{owner && <Avatar name={personName(owner)} photo={owner.photo} size="sm" />}{permissions.canAssign ? (
                       <select className="inline-select" value={owner?._id || ''} onChange={(event) => save({ assignedTo: event.target.value || null }, 'Owner changed')} aria-label="Owner">
                         <option value="">Unassigned</option>
                         {owner && !members.some((member) => member._id === owner._id) && <option value={owner._id}>{personName(owner)}</option>}

@@ -5,6 +5,8 @@ import { allowRoles, protect } from '../middleware/auth.js';
 import { normalizeStages, pickFeatures, pickList, pickRules } from '../lib/business.js';
 import { inspectGstin } from '../lib/gstin.js';
 import { badRequest, num, str, wrap } from '../lib/http.js';
+import { choosePasswordEmail, passwordEmailView, testPasswordEmail } from '../lib/passwordReset.js';
+import { askedFrom } from '../lib/publicAddress.js';
 import { decryptSecret, encryptSecret, maskSecret } from '../lib/secrets.js';
 import Business from '../models/Business.js';
 import Customer from '../models/Customer.js';
@@ -106,6 +108,18 @@ router.patch('/', wrap(async (req, res) => {
   }
   await platform.save();
   return res.json({ platform: platformView(platform) });
+}));
+
+// Which address the links of "Forgot password?" come from (lib/passwordReset.js).
+router.get('/password-email', wrap(async (req, res) => res.json({ passwordEmail: await passwordEmailView(await getPlatform()) })));
+router.put('/password-email', wrap(async (req, res) => {
+  const platform = await getPlatform();
+  await choosePasswordEmail(platform, req.body.chosen);
+  return res.json({ passwordEmail: await passwordEmailView(platform) });
+}));
+router.post('/password-email/test', wrap(async (req, res) => {
+  await testPasswordEmail(await getPlatform(), req.user, req.body.chosen, askedFrom(req));
+  return res.json({ to: req.user.email });
 }));
 
 // Calls the provider directly (no cache) so the Super Admin can see the set-up works.

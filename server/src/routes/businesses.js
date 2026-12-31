@@ -4,6 +4,7 @@ import { allowRoles, protect } from '../middleware/auth.js';
 import { checkedCatalogSettings, pickFeatures, pickProfile, pickRules, workspaceView } from '../lib/business.js';
 import { loadJustConnect } from '../lib/catalog.js';
 import { badRequest, isId, notFound, num, str, wrap } from '../lib/http.js';
+import { mobileFrom } from '../lib/members.js';
 import Business from '../models/Business.js';
 import Customer from '../models/Customer.js';
 import Lead from '../models/Lead.js';
@@ -65,8 +66,9 @@ router.post('/', wrap(async (req, res) => {
 
   let adminInput = null;
   if (admin && (admin.email || admin.firstName || admin.password)) {
-    adminInput = { firstName: str(admin.firstName, 60), lastName: str(admin.lastName, 60), email: str(admin.email, 160).toLowerCase(), phone: str(admin.phone, 20), password: String(admin.password || '') };
+    adminInput = { firstName: str(admin.firstName, 60), lastName: str(admin.lastName, 60), email: str(admin.email, 160).toLowerCase(), password: String(admin.password || '') };
     if (!adminInput.firstName || !adminInput.email) throw badRequest('Enter the Business Admin\'s name and email, or leave that section empty.');
+    adminInput.phone = mobileFrom(admin.phone, 'Enter the Business Admin\'s mobile number.');
     if (adminInput.password.length < 8) throw badRequest('The Business Admin\'s password needs at least 8 characters.');
     if (await User.exists({ email: adminInput.email })) throw badRequest('Another account already uses the Business Admin\'s email address.');
   }

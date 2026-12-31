@@ -25,7 +25,7 @@ async function ok(actor, path, body, method, status = 200) {
   assert.equal(result.status, status, `${path}: ${result.message || JSON.stringify(result)}`);
   return result;
 }
-const memberBody = (firstName, role, reportsTo) => ({ firstName, role, reportsTo, email: `${firstName.toLowerCase()}@hierarchy.test`, password });
+const memberBody = (firstName, role, reportsTo) => ({ firstName, role, reportsTo, email: `${firstName.toLowerCase()}@hierarchy.test`, phone: '9876500000', password });
 const line = (patch = {}) => ({ kind: 'plan', product: String(product._id), planRef: String(product.plans[0]._id), qty: 1, price: 5000, gst: true, ...patch });
 const leadBody = (items, patch = {}) => ({ type: 'catalog', items, customer: { contactName: 'QA Customer', companyName: 'QA Company', phone: '9876543210' }, ...patch });
 const savedItems = (record, patch = {}) => record.items.map((item) => ({ _id: item._id, price: item.price, qty: item.qty, gst: item.gst, discount: item.discount, discountKind: item.discountKind, rates: item.rates, ...patch }));

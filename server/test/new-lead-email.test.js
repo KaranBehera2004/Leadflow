@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, beforeEach, test } from 'node:test';
 import mongoose from 'mongoose';
-import { AGAIN_AFTER } from '../src/lib/leadEmail.js';
+import { AGAIN_AFTER } from '../src/lib/sendEmail.js';
 import { hashOf } from '../src/lib/sendEmail.js';
 import Business from '../src/models/Business.js';
 import Customer from '../src/models/Customer.js';
@@ -271,7 +271,7 @@ test('Anyone the Business Admin puts in CC gets a copy too', async () => {
 
 test('Someone of the team in CC keeps their copy under a new email, and loses it when they leave', async () => {
   const listed = async () => (await ok('owner', '/email')).email.newLeadCc;
-  const { user } = await ok('owner', '/users', { firstName: 'Helper', role: 'agent', reportsTo: people.manager._id, email: 'helper@team.test', password }, 'POST', 201);
+  const { user } = await ok('owner', '/users', { firstName: 'Helper', role: 'agent', reportsTo: people.manager._id, email: 'helper@team.test', phone: '9876500000', password }, 'POST', 201);
   await ok('owner', '/email', { newLeadCc: ['helper@team.test', 'cfo@out.test'] }, 'PATCH');
   await ok('owner', `/users/${user._id}`, { firstName: 'Helping' }, 'PATCH');
   assert.deepEqual(await listed(), ['helper@team.test', 'cfo@out.test']);
