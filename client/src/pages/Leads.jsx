@@ -66,7 +66,7 @@ function LeadRow({ lead, stage, onDelete }) {
       </td>
       <td className="num strong">{lead.value ? inr(lead.value) : <span className="muted">—</span>}</td>
       <td><FollowCell lead={lead} /></td>
-      <td>{lead.assignedTo ? <span className="person-cell"><Avatar name={personName(lead.assignedTo)} size="xs" />{lead.assignedTo.firstName}</span> : <span className="muted">Unassigned</span>}</td>
+      <td>{lead.assignedTo ? <span className="person-cell"><Avatar name={personName(lead.assignedTo)} photo={lead.assignedTo.photo} size="xs" />{lead.assignedTo.firstName}</span> : <span className="muted">Unassigned</span>}</td>
       <td className="muted nowrap" title={new Date(lead.updatedAt).toLocaleString('en-IN')}>{relative(lead.updatedAt)}</td>
       <td className="lead-actions">
         {onDelete && <IconButton icon={Trash2} size="sm" tone="danger" label={`Delete ${leadNo(lead.number)}`} onClick={(event) => { event.stopPropagation(); onDelete(lead); }} />}
@@ -110,7 +110,7 @@ function Board({ leads, stages, canDrag, onMove }) {
                     <div className="bc-foot">
                       <strong>{lead.value ? inrCompact(lead.value) : '—'}</strong>
                       {lead.status === 'open' && lead.nextFollowUpAt && <span className={cx('bc-follow', followUpState(lead.nextFollowUpAt))}>{followUpText(lead.nextFollowUpAt)}</span>}
-                      {lead.assignedTo && <Avatar name={personName(lead.assignedTo)} size="xs" />}
+                      {lead.assignedTo && <Avatar name={personName(lead.assignedTo)} photo={lead.assignedTo.photo} size="xs" />}
                     </div>
                   </article>
                 );

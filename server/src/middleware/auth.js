@@ -10,7 +10,8 @@ export async function protect(req, res, next) {
     if (!token) return res.status(401).json({ message: 'Please sign in to continue.' });
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded.sub);
-    if (!user || !user.isActive) return res.status(401).json({ message: 'Your session is no longer valid. Please sign in again.' });
+    // Also ended: a sign-in from before the password was reset by email (models/User.js sessionVersion).
+    if (!user || !user.isActive || (decoded.v || 0) !== (user.sessionVersion || 0)) return res.status(401).json({ message: 'Your session is no longer valid. Please sign in again.' });
     req.user = user;
     return next();
   } catch {

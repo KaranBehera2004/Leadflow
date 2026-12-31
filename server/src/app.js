@@ -15,6 +15,7 @@ import discountRoutes from './routes/discounts.js';
 import deletedLeadRoutes from './routes/deletedLeads.js';
 import emailRoutes, { emailEventRoutes, emailLogoRoutes } from './routes/email.js';
 import gstRoutes from './routes/gst.js';
+import hrmsRoutes, { hrmsKeyRoutes, photoRoutes } from './routes/hrms.js';
 import leadRoutes from './routes/leads.js';
 import platformRoutes from './routes/platform.js';
 import quotationRoutes from './routes/quotations.js';
@@ -58,11 +59,14 @@ app.use('/api/v1/discounts', discountRoutes);
 app.use('/api/v1/deleted-leads', deletedLeadRoutes);
 app.use('/api/v1/whatsapp', whatsappRoutes);
 app.use('/api/v1/email', emailRoutes);
-// Links that work without signing in: Brevo's delivery reports, the logo in an email for mail apps, and
-// an approved quotation's PDF for WhatsApp to fetch.
+// Links that work without signing in: Brevo's delivery reports, the logo in an email for mail apps, a team
+// member's photo (a picture on a page cannot sign in), and an approved quotation's PDF for WhatsApp to fetch.
 app.use('/api/v1/shared/email-events', emailEventRoutes);
 app.use('/api/v1/shared/email-logo', emailLogoRoutes);
+app.use('/api/v1/shared/photo', photoRoutes);
 app.use('/api/v1/shared', sharedRoutes);
+app.use('/api/v1/hrms/key', hrmsKeyRoutes);
+app.use('/api/v1/hrms', hrmsRoutes); // opened by that key, not by signing in
 app.use('/api/v1/quotations', quotationRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
 app.use(notFound);

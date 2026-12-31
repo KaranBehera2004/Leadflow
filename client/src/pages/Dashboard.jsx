@@ -109,7 +109,7 @@ function TeamTable({ team, roles }) {
               <tr key={member._id || 'none'}>
                 <td>
                   <span className="dash-person">
-                    {member._id ? <Avatar name={member.name} size="sm" /> : <span className="dash-person-none" aria-hidden="true"><UserX size={14} /></span>}
+                    {member._id ? <Avatar name={member.name} photo={member.photo} size="sm" /> : <span className="dash-person-none" aria-hidden="true"><UserX size={14} /></span>}
                     <span><strong>{member.name}</strong><RoleLine member={member} /></span>
                   </span>
                 </td>
@@ -275,7 +275,7 @@ export default function Dashboard() {
             {data.managers.map((lead) => (
               <article key={lead._id} className="om-card">
                 <header>
-                  <Avatar name={lead.name} />
+                  <Avatar name={lead.name} photo={lead.photo} />
                   <span>
                     <strong>{lead.name}</strong>
                     <small>{lead.agents.length ? `Team of ${plural(lead.agents.length, 'agent')}` : 'No agents yet'}</small>

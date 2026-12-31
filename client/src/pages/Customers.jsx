@@ -314,7 +314,7 @@ export default function Customers() {
                     <td className="muted">{[customer.address?.city, customer.address?.state].filter(Boolean).join(', ') || '—'}</td>
                     <td className="num">{customer.stats.leads ? <>{count(customer.stats.leads)}{customer.stats.open ? <span className="muted"> · {customer.stats.open} open</span> : null}</> : <span className="muted">—</span>}</td>
                     <td className="num">{customer.stats.wonValue ? inr(customer.stats.wonValue) : <span className="muted">—</span>}</td>
-                    <td>{customer.owner ? <span className="person-cell"><Avatar name={personName(customer.owner)} size="xs" />{customer.owner.firstName}</span> : <span className="muted">—</span>}</td>
+                    <td>{customer.owner ? <span className="person-cell"><Avatar name={personName(customer.owner)} photo={customer.owner.photo} size="xs" />{customer.owner.firstName}</span> : <span className="muted">—</span>}</td>
                     <td className="muted nowrap">{relative(customer.updatedAt)}</td>
                   </tr>
                 ))}

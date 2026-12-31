@@ -26,7 +26,7 @@ import User from '../models/User.js';
 const router = Router();
 router.use(protect, workspace);
 
-const PEOPLE = 'firstName lastName role';
+const PEOPLE = 'firstName lastName role photo';
 const CUSTOMER_BRIEF = 'companyName contactName phone whatsapp email gstin legalName tradeName address.city address.state type';
 const oid = (value) => new mongoose.Types.ObjectId(String(value));
 const personName = (user) => [user?.firstName, user?.lastName].filter(Boolean).join(' ');

@@ -125,7 +125,7 @@ export default function Reports() {
                 <tbody>
                   {data.agents.map((row) => (
                     <tr key={row.user || 'none'}>
-                      <td><span className="person-cell"><Avatar name={row.name} size="sm" /><span>{row.name}{row.role && <small className="muted"> · {ROLE_LABELS[row.role] || row.role}</small>}</span></span></td>
+                      <td><span className="person-cell"><Avatar name={row.name} photo={row.photo} size="sm" /><span>{row.name}{row.role && <small className="muted"> · {ROLE_LABELS[row.role] || row.role}</small>}</span></span></td>
                       <td className="num">{count(row.leads)}</td>
                       <td className="num">{count(row.open)}</td>
                       <td className="num">{count(row.won)}</td>

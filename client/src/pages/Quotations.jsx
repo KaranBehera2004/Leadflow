@@ -108,7 +108,7 @@ export default function Quotations() {
                         </div>
                       </td>
                       <td className="num strong">{inr(lead.quote?.total || lead.value)}</td>
-                      <td><span className="person-cell"><Avatar name={personName(preparer)} size="sm" />{personName(preparer) || '—'}</span></td>
+                      <td><span className="person-cell"><Avatar name={personName(preparer)} photo={preparer?.photo} size="sm" />{personName(preparer) || '—'}</span></td>
                       <td>
                         <Badge tone={status.tone} dot>{status.label}</Badge>
                         {quotation.status === 'changes' && quotation.reviewNote && <small className="cell-note" title={quotation.reviewNote}>“{quotation.reviewNote}”</small>}

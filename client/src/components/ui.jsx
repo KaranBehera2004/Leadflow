@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Inbox, Loader2, MoreHorizontal, X } from 'lucide-react';
+import { photoUrl } from '../lib/api';
 import { hexToRgba, initials as toInitials } from '../lib/format';
 
 export const cx = (...names) => names.filter(Boolean).join(' ');
@@ -123,10 +124,22 @@ export function PriorityBadge({ priority }) {
 }
 
 const AVATAR_TONES = ['#2563eb', '#7c3aed', '#0f766e', '#c2410c', '#be185d', '#4338ca', '#15803d', '#0369a1'];
-export function Avatar({ name = '', size = 'md', className }) {
+const loadedPhotos = new Set(); // these show at once the next time, without the initials first
+
+// A person: their profile photo, or their initials while it loads and when they have none.
+export function Avatar({ name = '', photo = '', size = 'md', className }) {
+  const [, setLoaded] = useState('');
+  const [missing, setMissing] = useState('');
   const hash = [...name].reduce((total, char) => total + char.charCodeAt(0), 0);
   const color = AVATAR_TONES[hash % AVATAR_TONES.length];
-  return <span className={cx('avatar', `avatar-${size}`, className)} style={{ '--avatar': color }} title={name}>{toInitials(name)}</span>;
+  const wanted = Boolean(photo) && missing !== photo;
+  const ready = wanted && loadedPhotos.has(photo);
+  return (
+    <span className={cx('avatar', `avatar-${size}`, className)} style={{ '--avatar': color }} title={name}>
+      {!ready && toInitials(name)}
+      {wanted && <img className={cx(ready && 'ready')} src={photoUrl(photo)} alt={name} onLoad={() => { loadedPhotos.add(photo); setLoaded(photo); }} onError={() => setMissing(photo)} />}
+    </span>
+  );
 }
 
 export function Spinner({ label = 'Loading…', inline = false }) {
@@ -235,10 +248,13 @@ function useInitialFocus(ref) {
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const target = node.querySelector('[data-autofocus]') || node.querySelector('input:not([type=hidden]):not([disabled]), textarea, select');
+    const target = node.querySelector('[data-autofocus]') || node.querySelector('input:not([type=hidden]):not([type=file]):not([disabled]), textarea, select');
     (target || node).focus({ preventScroll: true });
   }, [ref]);
 }
+
+/** After a refused Save: the cursor goes to the first box that says what is wrong, so it is also in view. */
+export const showFirstError = () => requestAnimationFrame(() => document.querySelector('.modal .has-error input')?.focus());
 
 export function Modal({ title, subtitle, onClose, size = 'md', footer, children, className, bodyClassName, closeOnBackdrop = true, header }) {
   const panel = useRef(null);

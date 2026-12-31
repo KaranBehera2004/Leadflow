@@ -68,6 +68,16 @@ const emailSchema = new mongoose.Schema({
   connectedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 }, { _id: false });
 
+// The key HRMS (JustConnect HR) reads this business with (Settings → HRMS, routes/hrms.js). Only a hash of it
+// is kept, and it is never loaded with the business; hint is how the key starts, to recognise it.
+const hrmsSchema = new mongoose.Schema({
+  keyHash: { type: String, select: false }, // no default: one would be saved over the hash that was not loaded
+  hint: { type: String, default: '' },
+  createdAt: { type: Date, default: null },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  lastUsedAt: { type: Date, default: null },
+}, { _id: false });
+
 const emailTemplateSchema = new mongoose.Schema({
   id: { type: String, required: true, trim: true, maxlength: 40 },
   name: { type: String, required: true, trim: true, maxlength: 60 },
@@ -187,6 +197,7 @@ const businessSchema = new mongoose.Schema({
     newLeadCc: { type: [{ type: String, trim: true, lowercase: true, maxlength: 160 }], default: [] },
   },
   emailTemplates: { type: [emailTemplateSchema], default: undefined },
+  hrms: { type: hrmsSchema, default: null },
 }, { timestamps: true });
 
 businessSchema.set('toJSON', { virtuals: true, versionKey: false });

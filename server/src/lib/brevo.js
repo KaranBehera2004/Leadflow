@@ -99,6 +99,9 @@ export async function emailEvents(apiKey, query) {
   return Array.isArray(events) ? events : [];
 }
 
+/** Whether LeadFlow may send emails by itself for this business: the feature is on, and Brevo is connected. */
+export const sendsEmail = (business) => business?.features?.email === true && Boolean(business.email?.apiKey);
+
 /** The business's key and the addresses it sends from, or a clear refusal when email is not connected. */
 export function emailConnectionOf(business) {
   const connection = business.email;

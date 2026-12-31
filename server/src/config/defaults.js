@@ -4,8 +4,6 @@
 export const ROLES = ['super_admin', 'business_admin', 'operational_manager', 'admin', 'agent'];
 export const BUSINESS_ROLES = ['business_admin', 'operational_manager', 'admin', 'agent'];
 export const ROLE_NAMES = { super_admin: 'Super Admin', business_admin: 'Business Admin', operational_manager: 'Operational Manager', admin: 'Admin', agent: 'Agent' };
-// Who a team member can message on WhatsApp from a lead (Send WhatsApp → To → Your team).
-export const WHATSAPP_TEAM_ROLES = ['business_admin', 'operational_manager'];
 // Where a WhatsApp template's {{1}}, {{2}}… take their values from (Send WhatsApp → Template). The
 // screens work the values out (client/src/lib/templateFields.js); the business can save the choice.
 export const TEMPLATE_FIELD_KEYS = [
@@ -96,7 +94,9 @@ export const DEFAULT_QUOTATION_SETTINGS = {
   moveStages: true,
 };
 
-export const ACCENTS = ['ember', 'indigo', 'teal', 'blue', 'emerald', 'rose'];
+// The strong shade of each accent colour, as in client/src/lib/meta.js: buttons in emails have it too.
+export const ACCENT_COLORS = { ember: '#c2410c', indigo: '#4f46e5', teal: '#0f766e', blue: '#2563eb', emerald: '#047857', rose: '#be123c' };
+export const ACCENTS = Object.keys(ACCENT_COLORS);
 export const PRIORITIES = ['hot', 'warm', 'cold'];
 export const SUBSCRIPTION_STATUSES = ['trial', 'active', 'suspended', 'cancelled'];
 export const ACTIVITY_TYPES = ['note', 'call', 'meeting', 'whatsapp', 'email', 'stage', 'status', 'assignment', 'quote', 'quotation', 'followup', 'system'];

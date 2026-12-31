@@ -161,6 +161,7 @@ export function workspaceView(business) {
     lostReasons: plain.lostReasons || [],
     whatsapp: whatsappView(plain),
     email: emailView(plain),
+    hrms: Boolean(plain.hrms), // a key is made: profile photos come from there
     createdAt: plain.createdAt,
   };
 }

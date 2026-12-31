@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowRight, BadgeCheck, Building2, FileText, KeyRound, ListChecks, Mail, MessageCircle, Package, Palette, RefreshCw, SlidersHorizontal, Unplug, Workflow,
+  ArrowRight, BadgeCheck, Building2, FileText, KeyRound, ListChecks, Mail, MessageCircle, Package, Palette, RefreshCw, SlidersHorizontal, Unplug, UsersRound, Workflow,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, useConfirm, useToast } from '../lib/context';
@@ -9,6 +9,7 @@ import { INDIAN_STATES, cleanGstin, inspectGstin } from '../lib/gstin';
 import { FEATURES, RULES, SUBSCRIPTION_LABELS } from '../lib/meta';
 import { navigate } from '../lib/router';
 import EmailSettings from '../components/EmailSettings';
+import HrmsSettings from '../components/HrmsSettings';
 import QuotationApproval from '../components/QuotationApproval';
 import { ListEditor, StageEditor, SwitchList, stagesPayload } from '../components/editors';
 import { Badge, Button, Card, Input, Notice, PageHeader, Select, Spinner, cx } from '../components/ui';
@@ -22,6 +23,7 @@ const SECTIONS = [
   { id: 'access', label: 'Access rules', icon: KeyRound },
   { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
   { id: 'email', label: 'Email', icon: Mail },
+  { id: 'hrms', label: 'HRMS', icon: UsersRound },
   { id: 'plan', label: 'Plan & features', icon: Package },
 ];
 
@@ -338,7 +340,7 @@ function PlanSection({ business }) {
 export default function Settings() {
   const { business, route } = useApp();
   const section = SECTIONS.some((item) => item.id === route.id) ? route.id : 'profile';
-  const Section = { profile: ProfileSection, pipeline: PipelineSection, options: OptionsSection, catalog: CatalogSection, access: AccessSection, whatsapp: WhatsAppSection, email: EmailSettings, plan: PlanSection }[section];
+  const Section = { profile: ProfileSection, pipeline: PipelineSection, options: OptionsSection, catalog: CatalogSection, access: AccessSection, whatsapp: WhatsAppSection, email: EmailSettings, hrms: HrmsSettings, plan: PlanSection }[section];
   return (
     <div className="settings-page">
       <PageHeader title="Settings" subtitle={`${business.name} · only the Business Admin can change these`} />

@@ -5,6 +5,8 @@ import { isManager, teamIds } from '../lib/access.js';
 import { resolveOwner } from '../lib/customers.js';
 import { badRequest, forbidden, isId, notFound, str, wrap } from '../lib/http.js';
 import { changeNewLeadCc } from '../lib/leadEmail.js';
+import { mobileFrom, signInEmail } from '../lib/members.js';
+import { photoBody, pictureOf, removeOwnPhoto, removePhotosOf, saveOwnPhoto } from '../lib/photos.js';
 import { personName } from '../lib/quotation.js';
 import Customer from '../models/Customer.js';
 import Lead from '../models/Lead.js';
@@ -12,8 +14,6 @@ import User from '../models/User.js';
 
 const router = Router();
 router.use(protect, workspace);
-
-const EMAIL = /^\S+@\S+\.\S+$/;
 
 // Business Admins manage every role; Operational Managers manage only their own Agents.
 const rolesManagedBy = (user) => (['super_admin', 'business_admin'].includes(user.role) ? BUSINESS_ROLES : ['admin', 'operational_manager'].includes(user.role) ? ['agent'] : []);
@@ -60,9 +60,9 @@ async function memberStats(businessId) {
 }
 
 router.get('/', wrap(async (req, res) => {
-  // Agents only get names, for showing who owns what.
+  // Agents only get names and photos, for showing who owns what.
   if (!isManager(req.user)) {
-    const users = await User.find({ business: req.business._id, isActive: true }).select('firstName lastName role').sort({ firstName: 1 });
+    const users = await User.find({ business: req.business._id, isActive: true }).select('firstName lastName role photo').sort({ firstName: 1 });
     return res.json({ users });
   }
   const [users, stats] = await Promise.all([
@@ -74,7 +74,7 @@ router.get('/', wrap(async (req, res) => {
     limit: req.business.limits?.users,
     activeCount: await User.countDocuments({ business: req.business._id, isActive: true }),
     managers: await User.find({ business: req.business._id, role: 'operational_manager', isActive: true,
-      ...(req.user.role === 'operational_manager' ? { _id: req.user._id } : {}) }).select('firstName lastName role'),
+      ...(req.user.role === 'operational_manager' ? { _id: req.user._id } : {}) }).select('firstName lastName role photo'),
     manageableRoles: rolesManagedBy(req.user),
   });
 }));
@@ -83,16 +83,15 @@ router.post('/', wrap(async (req, res) => {
   const role = req.body.role || 'agent';
   if (!rolesManagedBy(req.user).includes(role)) throw forbidden(req.user.role === 'admin' ? 'Admins can add Agents only.' : 'You cannot add team members.');
   const firstName = str(req.body.firstName, 60);
-  const email = str(req.body.email, 160).toLowerCase();
   const password = String(req.body.password || '');
-  if (!firstName || !email) throw badRequest('Enter a name and an email address.');
-  if (!EMAIL.test(email)) throw badRequest('Enter a valid email address.');
+  if (!firstName) throw badRequest('Enter the first name.');
+  const email = await signInEmail(req.body.email);
+  const phone = mobileFrom(req.body.phone);
   if (password.length < 8) throw badRequest('Use a password of at least 8 characters.');
   const active = await User.countDocuments({ business: req.business._id, isActive: true });
   if (active >= (req.business.limits?.users || 25)) throw badRequest(`This business has reached its limit of ${req.business.limits.users} active users. The Super Admin can raise it.`);
-  if (await User.exists({ email })) throw badRequest('Another account already uses this email address.');
   const reportsTo = await reportingManager(req, role, req.body.reportsTo);
-  const user = await User.create({ firstName, lastName: str(req.body.lastName, 60), email, phone: str(req.body.phone, 20), password, role, reportsTo, business: req.business._id });
+  const user = await User.create({ firstName, lastName: str(req.body.lastName, 60), email, phone, password, role, reportsTo, business: req.business._id });
   return res.status(201).json({ user });
 }));
 
@@ -114,14 +113,8 @@ router.patch('/:id', wrap(async (req, res) => {
   }
   if (lastName !== undefined) user.lastName = str(lastName, 60);
   // The sign-in email. Sessions already open stay signed in; the next sign-in uses the new email.
-  if (req.body.email !== undefined) {
-    const email = str(req.body.email, 160).toLowerCase();
-    if (!email) throw badRequest('The email cannot be empty.');
-    if (!EMAIL.test(email)) throw badRequest('Enter a valid email address.');
-    if (email !== user.email && await User.exists({ email, _id: { $ne: user._id } })) throw badRequest('Another account already uses this email address.');
-    user.email = email;
-  }
-  if (phone !== undefined) user.phone = str(phone, 20);
+  if (req.body.email !== undefined) user.email = await signInEmail(req.body.email, user);
+  if (phone !== undefined) user.phone = mobileFrom(phone);
   if (role !== undefined && role !== user.role) {
     if (self) throw badRequest('You cannot change your own role.');
     if (!manageable.includes(role)) throw forbidden('You cannot give that role.');
@@ -151,6 +144,19 @@ router.patch('/:id', wrap(async (req, res) => {
   const switchedOff = activeBefore && !user.isActive;
   if (switchedOff || user.email !== emailBefore) await changeNewLeadCc(req.business, emailBefore, switchedOff ? '' : user.email);
   return res.json({ user });
+}));
+
+// Their photo, sent as the file itself. They can add or change it in My profile too (routes/auth.js).
+router.put('/:id/photo', photoBody, wrap(async (req, res) => {
+  const user = await manageableMember(req, 'change');
+  await saveOwnPhoto(user, pictureOf(req));
+  return res.json({ user: await User.findById(user._id) });
+}));
+
+router.delete('/:id/photo', wrap(async (req, res) => {
+  const user = await manageableMember(req, 'change');
+  await removeOwnPhoto(user);
+  return res.json({ user: await User.findById(user._id) });
 }));
 
 // What deleting this member hands over: their open leads, their customers, and (a manager) their team.
@@ -212,6 +218,7 @@ router.delete('/:id', wrap(async (req, res) => {
     deletedAt: now, deletedBy: req.user._id, deletedEmail: user.email, email: `deleted.${user._id}@removed.invalid`, isActive: false,
   });
   await user.save();
+  await removePhotosOf(user);
   await changeNewLeadCc(req.business, user.deletedEmail);
   return res.json({ moved: { leads: leads.modifiedCount, customers: customers.modifiedCount, agents }, to: taker ? personName(taker) : '' });
 }));
